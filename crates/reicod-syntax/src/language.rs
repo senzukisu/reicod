@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use serde::Deserialize;
@@ -26,10 +26,14 @@ pub enum LanguageError {
     UnknownGrammar(String, String),
     #[error("{0}: highlights query: {1}")]
     Query(String, tree_sitter::QueryError),
+    #[error("{0}: {1}")]
+    Io(PathBuf, std::io::Error),
 }
 
 pub struct Language {
     pub config: LanguageConfig,
+    /// Directory of a user language, `None` for built-in ones.
+    pub dir: Option<PathBuf>,
     grammar: tree_sitter::Language,
     highlights_source: String,
     /// Compiled on first use, it takes a few ms per language.
@@ -57,12 +61,17 @@ impl Language {
             .map_err(Arc::clone)
     }
 
+    /// `Cargo.lock` matches the whole name, `rs` or `rs.in` match the end after a dot.
     fn matches(&self, path: &Path) -> bool {
-        let file_name = path.file_name().and_then(|n| n.to_str());
-        let extension = path.extension().and_then(|e| e.to_str());
+        let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
+            return false;
+        };
+        let lower = file_name.to_lowercase();
         self.config.path_suffixes.iter().any(|suffix| {
-            Some(suffix.as_str()) == file_name
-                || extension.is_some_and(|ext| ext.eq_ignore_ascii_case(suffix))
+            file_name == suffix
+                || lower
+                    .strip_suffix(&suffix.to_lowercase())
+                    .is_some_and(|rest| rest.len() > 0 && rest.ends_with('.'))
         })
     }
 }
@@ -107,7 +116,7 @@ impl LanguageRegistry {
         let mut registry = Self::empty();
         for (dir, config) in BUILTIN {
             registry
-                .add(config, None)
+                .add(config, None, None)
                 .unwrap_or_else(|err| panic!("languages/{dir}: {err}"));
         }
         registry
@@ -115,7 +124,12 @@ impl LanguageRegistry {
 
     /// Adds a language from its `config.toml`. Without `highlights` the query that
     /// ships with the grammar is used.
-    pub fn add(&mut self, config: &str, highlights: Option<&str>) -> Result<(), LanguageError> {
+    pub fn add(
+        &mut self,
+        config: &str,
+        highlights: Option<&str>,
+        dir: Option<PathBuf>,
+    ) -> Result<(), LanguageError> {
         let config: LanguageConfig =
             toml::from_str(config).map_err(|err| LanguageError::Config("?".into(), err))?;
         let Some((grammar, default_highlights)) = grammar(&config.grammar) else {
@@ -124,10 +138,66 @@ impl LanguageRegistry {
         self.languages.push(Arc::new(Language {
             highlights_source: highlights.map(str::to_owned).unwrap_or(default_highlights),
             config,
+            dir,
             grammar,
             highlights: OnceLock::new(),
         }));
         Ok(())
+    }
+
+    /// Loads `<dir>/<name>/config.toml` (+ `highlights.scm`) for every subdirectory.
+    /// Broken languages are skipped and reported.
+    pub fn load_dir(&mut self, dir: &Path) -> Vec<LanguageError> {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        let mut dirs: Vec<PathBuf> = entries
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.is_dir())
+            .collect();
+        dirs.sort();
+
+        let mut errors = Vec::new();
+        for dir in dirs {
+            let config_path = dir.join("config.toml");
+            let config = match std::fs::read_to_string(&config_path) {
+                Ok(config) => config,
+                Err(err) => {
+                    errors.push(LanguageError::Io(config_path, err));
+                    continue;
+                }
+            };
+            let highlights = std::fs::read_to_string(dir.join("highlights.scm")).ok();
+            let result = self.add(&config, highlights.as_deref(), Some(dir.clone()));
+            if let Err(err) = result {
+                errors.push(match err {
+                    LanguageError::Config(_, e) => {
+                        LanguageError::Config(dir.display().to_string(), e)
+                    }
+                    other => other,
+                });
+            }
+        }
+        errors
+    }
+
+    /// Applies user settings. Call on a fresh registry, before languages are shared.
+    pub fn configure(&mut self, name: &str, enabled: bool, extra_suffixes: &[String]) {
+        if !enabled {
+            self.languages
+                .retain(|l| !l.name().eq_ignore_ascii_case(name));
+            return;
+        }
+        for language in &mut self.languages {
+            if language.name().eq_ignore_ascii_case(name) {
+                if let Some(language) = Arc::get_mut(language) {
+                    language
+                        .config
+                        .path_suffixes
+                        .extend(extra_suffixes.iter().cloned());
+                }
+            }
+        }
     }
 
     pub fn for_path(&self, path: &Path) -> Option<Arc<Language>> {
@@ -229,13 +299,45 @@ mod tests {
             .add(
                 "name = \"Rust (mine)\"\ngrammar = \"rust\"\npath_suffixes = [\"rs\"]",
                 Some("(line_comment) @comment"),
+                None,
             )
             .unwrap();
         let rust = registry.for_path(Path::new("a.rs")).unwrap();
         assert_eq!(rust.name(), "Rust (mine)");
         assert!(rust.highlights().is_ok());
 
-        let err = registry.add("name = \"X\"\ngrammar = \"nope\"", None);
+        let err = registry.add("name = \"X\"\ngrammar = \"nope\"", None, None);
         assert!(matches!(err, Err(LanguageError::UnknownGrammar(..))));
+    }
+
+    #[test]
+    fn configure_and_load_dir() {
+        let mut registry = LanguageRegistry::builtin();
+        registry.configure("python", false, &[]);
+        registry.configure("Rust", true, &["rs.in".to_owned()]);
+        assert!(registry.for_path(Path::new("a.py")).is_none());
+        assert_eq!(
+            registry.for_path(Path::new("x.rs.in")).unwrap().name(),
+            "Rust"
+        );
+
+        let root = std::env::temp_dir().join(format!("reicod-langs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("ron")).unwrap();
+        std::fs::create_dir_all(root.join("broken")).unwrap();
+        std::fs::write(
+            root.join("ron/config.toml"),
+            "name = \"RON\"\ngrammar = \"rust\"\npath_suffixes = [\"ron\"]",
+        )
+        .unwrap();
+        std::fs::write(root.join("ron/highlights.scm"), "(string_literal) @string").unwrap();
+        std::fs::write(root.join("broken/config.toml"), "name = ").unwrap();
+
+        let errors = registry.load_dir(&root);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let ron = registry.for_path(Path::new("a.ron")).unwrap();
+        assert_eq!(ron.dir.as_deref(), Some(root.join("ron").as_path()));
+        assert!(ron.highlights().is_ok());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

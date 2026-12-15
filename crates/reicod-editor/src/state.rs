@@ -8,7 +8,7 @@ use crate::buffer::Buffer;
 use crate::history::{Edit, History};
 use crate::selection::Selection;
 
-pub const TAB_SIZE: usize = 4;
+pub const DEFAULT_TAB_SIZE: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LastAction {
@@ -26,6 +26,7 @@ pub struct EditorState {
     marked: Option<Range<usize>>,
     history: History,
     last_action: LastAction,
+    tab_size: usize,
 }
 
 impl EditorState {
@@ -37,6 +38,7 @@ impl EditorState {
             marked: None,
             history: History::default(),
             last_action: LastAction::None,
+            tab_size: DEFAULT_TAB_SIZE,
         }
     }
 
@@ -252,9 +254,13 @@ impl EditorState {
         self.insert(&format!("\n{indent}"));
     }
 
+    pub fn set_tab_size(&mut self, tab_size: usize) {
+        self.tab_size = tab_size.max(1);
+    }
+
     pub fn insert_tab(&mut self) {
         let (_, col) = self.cursor_point();
-        let n = TAB_SIZE - col % TAB_SIZE;
+        let n = self.tab_size - col % self.tab_size;
         self.insert(&" ".repeat(n));
     }
 
