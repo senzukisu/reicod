@@ -4,6 +4,7 @@
 //! restored on save. Positions are char indices; UTF-16 conversions exist
 //! for the platform input handler.
 
+use std::collections::VecDeque;
 use std::fs;
 use std::io;
 use std::ops::Range;
@@ -12,6 +13,18 @@ use std::path::{Path, PathBuf};
 use ropey::Rope;
 
 const UTF8_BOM: &str = "\u{feff}";
+const MAX_LOGGED_EDITS: usize = 512;
+
+/// An edit in bytes and (row, byte column) points, for incremental parsing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TextEdit {
+    pub start_byte: usize,
+    pub old_end_byte: usize,
+    pub new_end_byte: usize,
+    pub start_point: (usize, usize),
+    pub old_end_point: (usize, usize),
+    pub new_end_point: (usize, usize),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineEnding {
@@ -54,6 +67,9 @@ pub struct Buffer {
     has_bom: bool,
     version: u64,
     saved_version: u64,
+    /// Recent edits; `edits[i]` produced version `edits_base + i + 1`.
+    edits: VecDeque<TextEdit>,
+    edits_base: u64,
 }
 
 impl Buffer {
@@ -77,6 +93,8 @@ impl Buffer {
             has_bom,
             version: 0,
             saved_version: 0,
+            edits: VecDeque::new(),
+            edits_base: 0,
         }
     }
 
@@ -197,19 +215,51 @@ impl Buffer {
     /// Replaces `range` with `text` and returns the removed text.
     pub fn replace(&mut self, range: Range<usize>, text: &str) -> String {
         let removed = self.slice_to_string(range.clone());
+        // pasted text on Windows comes with \r\n
+        let normalized;
+        let text = if text.contains('\r') {
+            normalized = text.replace("\r\n", "\n");
+            normalized.as_str()
+        } else {
+            text
+        };
+
+        let start_byte = self.rope.char_to_byte(range.start);
+        let row = self.rope.char_to_line(range.start);
+        let start_point = (row, start_byte - self.rope.line_to_byte(row));
+
         if !range.is_empty() {
             self.rope.remove(range.clone());
         }
         if !text.is_empty() {
-            // pasted text on Windows comes with \r\n
-            if text.contains('\r') {
-                self.rope.insert(range.start, &text.replace("\r\n", "\n"));
-            } else {
-                self.rope.insert(range.start, text);
-            }
+            self.rope.insert(range.start, text);
         }
-        self.version += 1;
+
+        self.log_edit(TextEdit {
+            start_byte,
+            old_end_byte: start_byte + removed.len(),
+            new_end_byte: start_byte + text.len(),
+            start_point,
+            old_end_point: advance(start_point, &removed),
+            new_end_point: advance(start_point, text),
+        });
         removed
+    }
+
+    fn log_edit(&mut self, edit: TextEdit) {
+        self.version += 1;
+        if self.edits.len() == MAX_LOGGED_EDITS {
+            self.edits.pop_front();
+            self.edits_base += 1;
+        }
+        self.edits.push_back(edit);
+    }
+
+    /// Edits made after `version`, oldest first. `None` if they are no longer
+    /// logged and the caller has to start over.
+    pub fn edits_since(&self, version: u64) -> Option<impl Iterator<Item = &TextEdit>> {
+        let skip = version.checked_sub(self.edits_base)?;
+        Some(self.edits.iter().skip(skip as usize))
     }
 
     // UTF-16 offsets, used by the platform input handler (IME).
@@ -235,6 +285,13 @@ impl Buffer {
 impl Default for Buffer {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+fn advance((row, col): (usize, usize), text: &str) -> (usize, usize) {
+    match text.rfind('\n') {
+        Some(last) => (row + text.matches('\n').count(), text.len() - last - 1),
+        None => (row, col + text.len()),
     }
 }
 
@@ -305,5 +362,38 @@ mod tests {
         std::fs::write(&path, [0xff, 0xfe, 0x00]).unwrap();
         assert!(matches!(Buffer::open(&path), Err(BufferError::NotUtf8)));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn logs_edits_in_bytes_and_points() {
+        let mut buffer = Buffer::from_text("fn main() {\n    тест\n}\n");
+        let v0 = buffer.version();
+        // "тест" -> "ok\nok"
+        let start = buffer.line_to_char(1) + 4;
+        buffer.replace(start..start + 4, "ok\r\nok");
+
+        let edits: Vec<_> = buffer.edits_since(v0).unwrap().copied().collect();
+        assert_eq!(
+            edits,
+            vec![TextEdit {
+                start_byte: 16,
+                old_end_byte: 24,
+                new_end_byte: 21,
+                start_point: (1, 4),
+                old_end_point: (1, 12),
+                new_end_point: (2, 2),
+            }]
+        );
+        assert_eq!(buffer.edits_since(buffer.version()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn old_edits_are_dropped() {
+        let mut buffer = Buffer::new();
+        for _ in 0..MAX_LOGGED_EDITS + 10 {
+            buffer.replace(0..0, "x");
+        }
+        assert!(buffer.edits_since(0).is_none());
+        assert_eq!(buffer.edits_since(buffer.version() - 3).unwrap().count(), 3);
     }
 }
