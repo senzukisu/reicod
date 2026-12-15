@@ -7,6 +7,7 @@ mod keymap;
 mod languages;
 mod settings;
 mod settings_window;
+mod text_input;
 mod title_bar;
 mod workspace;
 
@@ -24,8 +25,11 @@ gpui::actions!(reicod, [Quit]);
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
-    // `reicod [dir | file]`
-    let arg = std::env::args().nth(1).map(PathBuf::from);
+    // `reicod [--settings] [dir | file]`
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let open_settings = args.iter().any(|a| a == "--settings");
+    args.retain(|a| a != "--settings");
+    let arg = args.first().map(PathBuf::from);
     let (root, file) = match arg {
         Some(path) if path.is_file() => (path.parent().map(PathBuf::from), Some(path)),
         Some(path) => (Some(path), None),
@@ -63,6 +67,11 @@ fn main() {
                         ws.focus_handle(cx).focus(window, cx);
                     }
                 });
+                if open_settings {
+                    window.defer(cx, |window, cx| {
+                        window.dispatch_action(Box::new(workspace::OpenSettings), cx)
+                    });
+                }
                 workspace
             },
         )

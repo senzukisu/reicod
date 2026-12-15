@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use crate::editor_view::{self as editor, KEY_CONTEXT as EDITOR};
 use crate::file_tree_panel::{self as tree, KEY_CONTEXT as TREE};
+use crate::text_input::KEY_CONTEXT as TEXT_INPUT;
 use crate::workspace::{self as ws, KEY_CONTEXT as WORKSPACE};
 use crate::Quit;
 
@@ -152,13 +153,21 @@ pub fn bind_keys(cx: &mut App) {
         ]);
     }
 
+    // text fields reuse the editor's cursor and editing keys
+    let text_input: Vec<_> = bindings
+        .iter()
+        .filter(|(_, _, context)| *context == Some(EDITOR))
+        .map(|(keys, action, _)| (*keys, action.boxed_clone(), Some(TEXT_INPUT)))
+        .collect();
+    bindings.extend(text_input);
+
     let loaded: Vec<KeyBinding> = bindings
         .into_iter()
         .filter_map(|(keys, action, context)| {
             let predicate = context
-                .map(|c| Rc::new(KeyBindingContextPredicate::parse(c).expect("валидный контекст")));
+                .map(|c| Rc::new(KeyBindingContextPredicate::parse(c).expect("bad key context")));
             KeyBinding::load(keys, action, predicate, false, None, cx)
-                .map_err(|err| log::error!("плохая привязка {keys:?}: {err}"))
+                .map_err(|err| log::error!("bad binding {keys:?}: {err}"))
                 .ok()
         })
         .collect();

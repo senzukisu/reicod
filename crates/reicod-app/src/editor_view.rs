@@ -873,7 +873,7 @@ fn byte_to_char(text: &str, byte: usize) -> usize {
     text[..byte.min(text.len())].chars().count()
 }
 
-fn utf16_to_char_in(text: &str, utf16: usize) -> usize {
+pub(crate) fn utf16_to_char_in(text: &str, utf16: usize) -> usize {
     let mut units = 0;
     for (i, c) in text.chars().enumerate() {
         if units >= utf16 {
