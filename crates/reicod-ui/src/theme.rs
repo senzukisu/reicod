@@ -1,8 +1,4 @@
-//! Тема оформления. Пока две встроенные (тёмная и светлая); загрузка из TOML — на этапе 6.
-//!
-//! Тема хранится как *global* в GPUI: одно значение на всё приложение, доступное из
-//! любого контекста через `cx.global::<Theme>()`. При смене темы достаточно заменить
-//! global и перерисовать окна.
+//! Built-in dark and light themes, stored as a GPUI global.
 
 use gpui::{rgb, App, Global, Hsla, SharedString};
 
@@ -11,7 +7,6 @@ pub struct Theme {
     pub name: SharedString,
     pub is_dark: bool,
 
-    // Поверхности
     pub background: Hsla,
     pub panel_background: Hsla,
     pub editor_background: Hsla,
@@ -19,23 +14,19 @@ pub struct Theme {
     pub status_bar_background: Hsla,
     pub title_bar_background: Hsla,
 
-    // Текст
     pub text: Hsla,
     pub text_muted: Hsla,
     pub text_accent: Hsla,
 
-    // Элементы списков (дерево файлов)
     pub element_hover: Hsla,
     pub element_selected: Hsla,
 
-    // Редактор
     pub cursor: Hsla,
     pub selection: Hsla,
     pub active_line: Hsla,
     pub line_number: Hsla,
     pub line_number_active: Hsla,
 
-    // Шрифты
     pub ui_font_family: SharedString,
     pub ui_font_size: f32,
     pub buffer_font_family: SharedString,
@@ -49,8 +40,6 @@ fn c(hex: u32) -> Hsla {
     rgb(hex).into()
 }
 
-/// Моноширинный шрифт по умолчанию для платформы. Если его нет в системе,
-/// GPUI подставит запасной шрифт.
 fn default_buffer_font() -> &'static str {
     if cfg!(target_os = "windows") {
         "Consolas"
@@ -149,7 +138,6 @@ impl Theme {
     }
 }
 
-/// Удобный доступ к теме: `theme(cx).text`.
 pub fn theme(cx: &App) -> &Theme {
     cx.global::<Theme>()
 }

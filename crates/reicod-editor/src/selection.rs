@@ -1,10 +1,7 @@
 use std::ops::Range;
 
-/// Выделение: `anchor` — где начали выделять, `head` — где сейчас курсор.
-/// Пустое выделение (anchor == head) — это просто курсор.
-///
-/// `head` может быть левее `anchor` (выделяли влево), поэтому для диапазона
-/// всегда используйте [`Selection::range`].
+/// `anchor` is where the selection started, `head` is the cursor.
+/// `head` can be before `anchor`; use [`Selection::range`] for the span.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Selection {
     pub anchor: usize,

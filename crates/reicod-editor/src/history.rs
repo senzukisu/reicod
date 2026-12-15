@@ -1,14 +1,9 @@
-//! История правок для undo/redo.
-//!
-//! Храним не снимки текста, а сами правки (`Edit`): что удалили и что вставили.
-//! Отмена = применить правки в обратном порядке, поменяв местами `deleted` и `inserted`.
-//! Это экономно по памяти даже для больших файлов.
+//! Undo/redo history. Stores edits rather than snapshots.
 
 use crate::selection::Selection;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Edit {
-    /// Позиция начала правки (индекс символа).
     pub start: usize,
     pub deleted: String,
     pub inserted: String,
@@ -24,7 +19,7 @@ impl Edit {
     }
 }
 
-/// Транзакция — то, что отменяется одним Ctrl+Z.
+/// One undo step.
 #[derive(Debug, Clone)]
 pub struct Transaction {
     pub edits: Vec<Edit>,
@@ -36,13 +31,13 @@ pub struct Transaction {
 pub struct History {
     undo: Vec<Transaction>,
     redo: Vec<Transaction>,
-    /// Можно ли «дописать» следующую правку в последнюю транзакцию (непрерывный набор текста).
+    /// Whether the next edit may be merged into the last transaction.
     open: bool,
 }
 
 impl History {
-    /// Добавить правку. Если `coalesce` и предыдущая транзакция открыта — склеиваем
-    /// (набор слова целиком отменяется одним Ctrl+Z, а не по букве).
+    /// Records an edit, merging it into the last transaction when `coalesce`
+    /// is set and the group is still open (so typing undoes word by word).
     pub fn push(&mut self, edit: Edit, before: Selection, after: Selection, coalesce: bool) {
         self.redo.clear();
         if coalesce && self.open {
@@ -57,12 +52,10 @@ impl History {
             selection_before: before,
             selection_after: after,
         });
-        // Новая транзакция открыта для продолжения; закрывает её вызывающий код
-        // через `break_group` (движение курсора, Enter, вставка, конец IME-композиции).
+        // stays open until the caller breaks the group
         self.open = true;
     }
 
-    /// Закрыть текущую группу: следующая правка начнёт новую транзакцию.
     pub fn break_group(&mut self) {
         self.open = false;
     }

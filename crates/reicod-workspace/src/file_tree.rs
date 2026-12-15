@@ -1,8 +1,4 @@
-//! Модель дерева файлов проекта (без UI).
-//!
-//! Каталоги читаются **лениво** — только когда пользователь их раскрывает. Так открытие
-//! огромного репозитория (с `target/`, `node_modules/`) мгновенно. `.gitignore`
-//! учитывается через крейт `ignore` (тот же движок, что в ripgrep).
+//! File tree model. Directories are read lazily, `.gitignore` is respected.
 
 use std::cmp::Ordering;
 use std::io;
@@ -16,11 +12,11 @@ pub struct Node {
     pub name: String,
     pub is_dir: bool,
     pub expanded: bool,
-    /// `None` — каталог ещё не читали.
+    /// `None` until the directory is read.
     children: Option<Vec<Node>>,
 }
 
-/// Строка дерева в «развёрнутом» виде — именно её рисует UI.
+/// A row of the flattened tree, as shown in the UI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VisibleEntry {
     pub path: PathBuf,
@@ -60,7 +56,7 @@ impl FileTree {
         &self.root.name
     }
 
-    /// Плоский список видимых строк (корень не включается).
+    /// Visible rows, without the root itself.
     pub fn visible_entries(&self) -> Vec<VisibleEntry> {
         let mut out = Vec::new();
         if let Some(children) = &self.root.children {
@@ -71,7 +67,6 @@ impl FileTree {
         out
     }
 
-    /// Раскрыть/свернуть каталог. При первом раскрытии читаем его содержимое.
     pub fn toggle(&mut self, path: &Path) {
         if let Some(node) = find_mut(&mut self.root, path) {
             if !node.is_dir {
@@ -84,8 +79,7 @@ impl FileTree {
         }
     }
 
-    /// Перечитать все уже загруженные каталоги (после создания/удаления файлов).
-    /// Состояние «раскрыт/свёрнут» сохраняется.
+    /// Re-reads loaded directories, keeping expanded state.
     pub fn refresh(&mut self) {
         refresh_node(&mut self.root);
     }
@@ -112,7 +106,6 @@ fn find_mut<'a>(node: &'a mut Node, path: &Path) -> Option<&'a mut Node> {
     if node.path == path {
         return Some(node);
     }
-    // Спускаемся только в ветку, которая является префиксом искомого пути.
     if !path.starts_with(&node.path) {
         return None;
     }
@@ -140,8 +133,8 @@ fn refresh_node(node: &mut Node) {
 fn read_dir_sorted(dir: &Path) -> Vec<Node> {
     let walker = WalkBuilder::new(dir)
         .max_depth(Some(1))
-        .hidden(false) // показываем dot-файлы (.github, .env.example) …
-        .require_git(false) // … но .gitignore уважаем даже вне git-репозитория
+        .hidden(false)
+        .require_git(false) // apply .gitignore outside of git repos too
         .filter_entry(|e| e.file_name() != ".git")
         .build();
 
@@ -168,8 +161,7 @@ fn read_dir_sorted(dir: &Path) -> Vec<Node> {
     nodes
 }
 
-/// `std::fs::canonicalize` на Windows возвращает путь вида `\\?\C:\...`, который
-/// плохо выглядит в UI и ломает некоторые инструменты. Срезаем этот префикс.
+/// `canonicalize` returns `\\?\C:\...` paths on Windows; strip the prefix.
 fn dunce_canonicalize(path: &Path) -> io::Result<PathBuf> {
     let canonical = std::fs::canonicalize(path)?;
     #[cfg(windows)]

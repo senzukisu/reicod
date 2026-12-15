@@ -1,12 +1,8 @@
-//! Текстовый буфер: rope + метаданные файла (путь, переводы строк, BOM).
+//! Rope-backed text buffer plus file metadata.
 //!
-//! Внутри буфера все переводы строк всегда `\n`. Исходный стиль (`\r\n` или `\n`)
-//! запоминаем при загрузке и восстанавливаем при сохранении — так остальному коду
-//! не нужно думать о Windows-переводах строк.
-//!
-//! Все позиции в ядре — **индексы символов** (`char`, Unicode scalar value), это
-//! «родная» единица ropey. В UTF-16 (её требует IME в GPUI) конвертируем только
-//! на границе с UI через [`Buffer::char_to_utf16`] / [`Buffer::utf16_to_char`].
+//! Line endings are always `\n` inside; the original style (and BOM) is
+//! restored on save. Positions are char indices; UTF-16 conversions exist
+//! for the platform input handler.
 
 use std::fs;
 use std::io;
@@ -31,7 +27,7 @@ impl LineEnding {
         }
     }
 
-    /// Стиль по большинству: если в файле есть хоть один `\r\n`, считаем его CRLF.
+    /// Any `\r\n` in the file makes it CRLF.
     fn detect(text: &str) -> Self {
         if text.contains("\r\n") {
             LineEnding::CrLf
@@ -56,7 +52,6 @@ pub struct Buffer {
     path: Option<PathBuf>,
     line_ending: LineEnding,
     has_bom: bool,
-    /// Счётчик изменений; сравниваем с `saved_version`, чтобы понять, «грязный» ли буфер.
     version: u64,
     saved_version: u64,
 }
@@ -66,7 +61,6 @@ impl Buffer {
         Self::from_text("")
     }
 
-    /// Буфер из строки. CRLF нормализуется в LF, BOM срезается.
     pub fn from_text(text: &str) -> Self {
         let has_bom = text.starts_with(UTF8_BOM);
         let text = text.strip_prefix(UTF8_BOM).unwrap_or(text);
@@ -95,8 +89,8 @@ impl Buffer {
         Ok(buffer)
     }
 
-    /// Сохраняет буфер атомарно: пишем во временный файл рядом и переименовываем.
-    /// Если процесс упадёт посреди записи, исходный файл останется целым.
+    /// Writes to a temp file next to the target and renames it over,
+    /// so a crash mid-write can't truncate the original.
     pub fn save(&mut self) -> Result<(), BufferError> {
         let path = self.path.clone().ok_or(BufferError::NoPath)?;
         let text = self.to_file_text();
@@ -107,7 +101,7 @@ impl Buffer {
             .unwrap_or_default();
         let tmp = path.with_file_name(format!(".{file_name}.reicod-tmp"));
         fs::write(&tmp, text.as_bytes())?;
-        // На Windows std::fs::rename заменяет существующий файл (MoveFileExW с REPLACE_EXISTING).
+        // rename replaces the existing file on Windows too (MOVEFILE_REPLACE_EXISTING)
         if let Err(err) = fs::rename(&tmp, &path) {
             let _ = fs::remove_file(&tmp);
             return Err(err.into());
@@ -116,7 +110,7 @@ impl Buffer {
         Ok(())
     }
 
-    /// Текст в том виде, в каком он будет записан на диск.
+    /// Text as it will be written to disk.
     pub fn to_file_text(&self) -> String {
         let mut out = String::with_capacity(self.rope.len_bytes() + 16);
         if self.has_bom {
@@ -143,7 +137,7 @@ impl Buffer {
         self.line_ending
     }
 
-    /// Монотонный счётчик правок: удобно, чтобы понять, менялся ли текст.
+    /// Bumped on every edit.
     pub fn version(&self) -> u64 {
         self.version
     }
@@ -184,7 +178,7 @@ impl Buffer {
         self.rope.line_to_char(line)
     }
 
-    /// Длина строки в символах **без** завершающего `\n`.
+    /// Line length in chars, without the trailing `\n`.
     pub fn line_len(&self, line: usize) -> usize {
         let slice = self.rope.line(line);
         let len = slice.len_chars();
@@ -195,20 +189,19 @@ impl Buffer {
         }
     }
 
-    /// Содержимое строки без `\n`.
     pub fn line_text(&self, line: usize) -> String {
         let start = self.line_to_char(line);
         self.slice_to_string(start..start + self.line_len(line))
     }
 
-    /// Заменяет диапазон символов текстом. Возвращает удалённый текст (нужен для undo).
+    /// Replaces `range` with `text` and returns the removed text.
     pub fn replace(&mut self, range: Range<usize>, text: &str) -> String {
         let removed = self.slice_to_string(range.clone());
         if !range.is_empty() {
             self.rope.remove(range.clone());
         }
         if !text.is_empty() {
-            // Вставленный текст тоже нормализуем: вставка из буфера обмена Windows приходит с \r\n.
+            // pasted text on Windows comes with \r\n
             if text.contains('\r') {
                 self.rope.insert(range.start, &text.replace("\r\n", "\n"));
             } else {
@@ -219,7 +212,7 @@ impl Buffer {
         removed
     }
 
-    // --- UTF-16 (для IME и платформенного ввода) ---
+    // UTF-16 offsets, used by the platform input handler (IME).
 
     pub fn char_to_utf16(&self, idx: usize) -> usize {
         self.rope.char_to_utf16_cu(idx.min(self.len_chars()))
@@ -277,7 +270,7 @@ mod tests {
 
     #[test]
     fn utf16_conversion_handles_surrogates() {
-        // 😀 — один char, но две UTF-16 единицы.
+        // 😀 is one char but two UTF-16 units
         let b = Buffer::from_text("a😀b");
         assert_eq!(b.char_to_utf16(2), 3);
         assert_eq!(b.utf16_to_char(3), 2);

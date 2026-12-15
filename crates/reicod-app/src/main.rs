@@ -1,4 +1,4 @@
-// В релизной сборке на Windows не открываем консольное окно рядом с приложением.
+// no console window in release builds
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod editor_view;
@@ -22,7 +22,7 @@ gpui::actions!(reicod, [Quit]);
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
-    // `reicod [путь]`: папка — открыть как проект; файл — открыть его и его папку.
+    // `reicod [dir | file]`
     let arg = std::env::args().nth(1).map(PathBuf::from);
     let (root, file) = match arg {
         Some(path) if path.is_file() => (path.parent().map(PathBuf::from), Some(path)),
@@ -41,7 +41,7 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
                     title: Some("ReiCod".into()),
-                    // Системный заголовок не рисуем — у нас свой (title_bar.rs).
+                    // we draw our own title bar
                     appears_transparent: true,
                     ..Default::default()
                 }),
@@ -63,10 +63,7 @@ fn main() {
                 workspace
             },
         )
-        // open_window асинхронный: окно создаётся в задаче. Ошибку (например, нет GPU)
-        // просто пишем в лог.
         .detach_and_log_err(cx);
-        // Закрыли последнее окно — выходим (на macOS приложения обычно остаются, но нам так проще).
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();

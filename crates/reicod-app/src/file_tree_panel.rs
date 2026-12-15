@@ -1,9 +1,4 @@
-//! Боковая панель с деревом файлов.
-//!
-//! Модель дерева (`FileTree`) живёт в `reicod-workspace` и про UI ничего не знает.
-//! Здесь — только отображение и управление. Панель не открывает файлы сама: она
-//! *испускает событие* `FileTreeEvent::OpenFile`, а `Workspace` на него подписан.
-//! Так панель не зависит от редактора, и её легко переиспользовать (например, для vault'а).
+//! File tree sidebar. Emits `OpenFile`; the workspace decides what to do with it.
 
 use std::path::{Path, PathBuf};
 
@@ -39,8 +34,7 @@ impl EventEmitter<FileTreeEvent> for FileTreePanel {}
 pub struct FileTreePanel {
     focus_handle: FocusHandle,
     tree: Option<FileTree>,
-    /// Кэш плоского списка видимых строк. Пересчитываем только при изменении дерева,
-    /// а не на каждый кадр.
+    /// Flattened rows, rebuilt only when the tree changes.
     entries: Vec<VisibleEntry>,
     selected: Option<usize>,
     scroll_handle: UniformListScrollHandle,
@@ -76,7 +70,6 @@ impl FileTreePanel {
         self.tree.as_ref().map(|t| t.root_path().to_path_buf())
     }
 
-    /// Подсветить файл (например, открытый из командной строки).
     pub fn reveal(&mut self, path: &Path, cx: &mut Context<Self>) {
         if let Some(ix) = self.entries.iter().position(|e| e.path == path) {
             self.select(ix, cx);
@@ -104,7 +97,6 @@ impl FileTreePanel {
         cx.notify();
     }
 
-    /// Клик или Enter: каталог раскрываем/сворачиваем, файл открываем.
     fn activate(&mut self, ix: usize, cx: &mut Context<Self>) {
         let Some(entry) = self.entries.get(ix).cloned() else {
             return;
@@ -120,8 +112,6 @@ impl FileTreePanel {
         }
         cx.notify();
     }
-
-    // --- клавиатура ---
 
     fn select_prev(&mut self, _: &SelectPrev, _: &mut Window, cx: &mut Context<Self>) {
         let ix = self.selected.map_or(0, |ix| ix.saturating_sub(1));
@@ -146,7 +136,7 @@ impl FileTreePanel {
         }
     }
 
-    /// ←: свернуть каталог, а если он уже свёрнут (или это файл) — перейти к родителю.
+    /// Collapse, or jump to the parent.
     fn collapse_or_parent(&mut self, _: &CollapseOrParent, _: &mut Window, cx: &mut Context<Self>) {
         let Some(ix) = self.selected else { return };
         let entry = &self.entries[ix];
@@ -160,7 +150,7 @@ impl FileTreePanel {
         }
     }
 
-    /// →: раскрыть каталог, а если уже раскрыт — перейти к первому ребёнку.
+    /// Expand, or jump to the first child.
     fn expand_or_child(&mut self, _: &ExpandOrChild, _: &mut Window, cx: &mut Context<Self>) {
         let Some(ix) = self.selected else { return };
         let entry = &self.entries[ix];

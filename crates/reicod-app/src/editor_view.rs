@@ -1,15 +1,7 @@
-//! Представление редактора: связывает `EditorState` (ядро) с GPUI.
-//!
-//! Устройство:
-//! - `EditorView` — *entity* (состояние, живущее в GPUI): ядро редактора, прокрутка,
-//!   снимок последней раскладки строк. Обрабатывает действия (actions) и мышь.
-//! - `EditorElement` — низкоуровневый *element*: каждый кадр раскладывает только
-//!   **видимые** строки (`prepaint`) и рисует их (`paint`). Поэтому файл в 100 000 строк
-//!   рисуется так же быстро, как файл в 100.
-//! - `EntityInputHandler` — мост к системному вводу: через него приходит набранный текст,
-//!   включая IME (китайский, японский, корейский), мёртвые клавиши и эмодзи-панель.
-//!   Обычные символы (в том числе кириллица) приходят **не** как key-событие, а через
-//!   `replace_text_in_range` — поэтому раскладка клавиатуры не важна.
+//! Editor view. `EditorView` owns the state and handles actions/mouse;
+//! `EditorElement` lays out and paints only the visible lines each frame.
+//! Typed text (any layout, IME, emoji picker) arrives through
+//! `EntityInputHandler`, not key events.
 
 use std::ops::Range;
 use std::path::PathBuf;
@@ -65,7 +57,6 @@ actions!(
     ]
 );
 
-/// Контекст клавиш: привязки с этим контекстом работают, только когда фокус в редакторе.
 pub const KEY_CONTEXT: &str = "Editor";
 
 pub enum EditorEvent {
@@ -79,19 +70,16 @@ pub struct EditorView {
     focus_handle: FocusHandle,
     state: EditorState,
     scroll: Point<Pixels>,
-    /// Попросили «докрутить до курсора» — выполнится в ближайшем prepaint,
-    /// когда точно известны размеры области и раскладка строк.
+    /// Scroll the cursor into view on the next prepaint, when the layout is known.
     autoscroll: bool,
-    /// Идёт выделение мышью (кнопка зажата).
     selecting: bool,
     layout: Option<LayoutSnapshot>,
 }
 
-/// Что было нарисовано в прошлом кадре: нужно, чтобы переводить координаты мыши
-/// в позицию в тексте и отдавать IME прямоугольник курсора.
+/// Last frame's layout, used for mouse hit-testing and IME candidate placement.
 #[derive(Clone)]
 struct LayoutSnapshot {
-    /// Область текста (без колонки номеров строк).
+    /// Text area, excluding the gutter.
     text_bounds: Bounds<Pixels>,
     line_height: Pixels,
     scroll: Point<Pixels>,
@@ -123,12 +111,7 @@ impl EditorView {
         self.state.buffer().is_dirty()
     }
 
-    // ------------------------------------------------------------------
-    // Хелперы
-    // ------------------------------------------------------------------
-
-    /// Применить операцию к ядру, затем: докрутить до курсора, сообщить системному
-    /// вводу (IME), что текст/выделение изменились, и перерисовать.
+    /// Applies `f`, then autoscrolls, notifies the platform input and redraws.
     fn update_state(
         &mut self,
         window: &mut Window,
@@ -154,7 +137,6 @@ impl EditorView {
             .max(1)
     }
 
-    /// Позиция в тексте (индекс символа) под точкой окна.
     fn index_for_point(&self, position: Point<Pixels>) -> usize {
         let Some(layout) = &self.layout else {
             return self.state.cursor();
@@ -181,7 +163,7 @@ impl EditorView {
         line_start + col.min(buffer.line_len(line))
     }
 
-    /// Прямоугольник символа `idx` в координатах окна (для IME-окошка кандидатов).
+    /// Window-space bounds of the char at `idx` (for the IME candidate window).
     fn bounds_for_index(&self, idx: usize) -> Option<Bounds<Pixels>> {
         let layout = self.layout.as_ref()?;
         let buffer = self.state.buffer();
@@ -196,11 +178,7 @@ impl EditorView {
         Some(Bounds::new(origin, size(px(2.), layout.line_height)))
     }
 
-    // ------------------------------------------------------------------
-    // Сохранение
-    // ------------------------------------------------------------------
-
-    /// Сохранить без событий (используется диалогом «Сохранить изменения?»).
+    /// Save without emitting events (used by the "save changes?" prompt).
     pub fn save_now(&mut self) -> Result<(), reicod_editor::BufferError> {
         self.state.buffer_mut().save()
     }
@@ -216,10 +194,6 @@ impl EditorView {
         }
         cx.notify();
     }
-
-    // ------------------------------------------------------------------
-    // Мышь и прокрутка
-    // ------------------------------------------------------------------
 
     fn on_mouse_down(
         &mut self,
@@ -260,7 +234,7 @@ impl EditorView {
             .map(|l| l.line_height)
             .unwrap_or(px(20.));
         let mut delta = event.delta.pixel_delta(line_height);
-        // Shift + колесо — горизонтальная прокрутка (Windows не делает это за нас).
+        // shift+wheel scrolls horizontally; Windows doesn't do it for us
         if event.modifiers.shift && delta.x == px(0.) {
             delta = point(delta.y, px(0.));
         }
@@ -272,11 +246,7 @@ impl EditorView {
     }
 }
 
-// ----------------------------------------------------------------------
-// Обработчики действий. Макрос генерирует однотипные методы `fn name(&mut self, &Action, ...)`.
-// Макросы в Rust (`macro_rules!`) раскрываются во время компиляции — это не текстовая
-// подстановка, как в C, а работа с синтаксическим деревом.
-// ----------------------------------------------------------------------
+// Action handlers that just forward to `EditorState`.
 
 macro_rules! state_actions {
     ($($method:ident: $action:ty => |$s:ident| $body:expr;)*) => {
@@ -335,7 +305,7 @@ impl EditorView {
 
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
         let text = if self.state.selection().is_empty() {
-            // Без выделения копируем всю строку — как в VS Code и Zed.
+            // no selection: copy the whole line
             let (line, _) = self.state.cursor_point();
             format!("{}\n", self.state.buffer().line_text(line))
         } else {
@@ -357,10 +327,7 @@ impl EditorView {
     }
 }
 
-// ----------------------------------------------------------------------
-// Системный ввод / IME. Все диапазоны здесь — в UTF-16 code units (так устроены
-// API Windows/macOS), а ядро работает с индексами символов: конвертируем на границе.
-// ----------------------------------------------------------------------
+// Platform input. Ranges here are UTF-16 offsets.
 
 impl EntityInputHandler for EditorView {
     fn text_for_range(
@@ -419,7 +386,7 @@ impl EntityInputHandler for EditorView {
         cx: &mut Context<Self>,
     ) {
         let range = range_utf16.map(|r| self.state.buffer().range_from_utf16(&r));
-        // Выделение внутри нового текста приходит в UTF-16 относительно его начала.
+        // relative to the start of new_text, in UTF-16
         let selected = new_selected_range_utf16
             .map(|r| utf16_to_char_in(new_text, r.start)..utf16_to_char_in(new_text, r.end));
         self.update_state(window, cx, |s| {
@@ -529,10 +496,6 @@ impl Render for EditorView {
     }
 }
 
-// ----------------------------------------------------------------------
-// Element: раскладка и отрисовка видимых строк
-// ----------------------------------------------------------------------
-
 struct EditorElement {
     editor: Entity<EditorView>,
 }
@@ -605,7 +568,6 @@ impl Element for EditorElement {
             strikethrough: None,
         };
 
-        // Ширина колонки номеров строк: по числу цифр в последнем номере (минимум 3).
         let digits = buffer.len_lines().to_string().len().max(3);
         let digit_width = text_system
             .shape_line("0".into(), font_size, &[run(1, theme.line_number)], None)
@@ -623,7 +585,6 @@ impl Element for EditorElement {
         let mut scroll = editor.scroll;
         let total_lines = buffer.len_lines();
 
-        // Вертикальная автопрокрутка: держим курсор в видимой области.
         if editor.autoscroll {
             let cursor_top = line_height * cursor_line as f32;
             let visible = text_bounds.size.height;
@@ -651,15 +612,14 @@ impl Element for EditorElement {
         for line in first_line..last_line {
             let line_start = buffer.line_to_char(line);
             let line_len = buffer.line_len(line);
-            // Таб пока показываем как один пробел: та же длина в байтах, индексы не съезжают.
-            // Настоящая ширина табуляции появится вместе с display map на этапе 2.
+            // TODO: real tab width. A single space keeps byte offsets intact for now.
             let text: String = buffer
                 .line_text(line)
                 .chars()
                 .map(|c| if c == '\t' { ' ' } else { c })
                 .collect();
 
-            // Раны: подчёркиваем «составляемый» IME-текст.
+            // underline IME composition
             let mut runs = Vec::new();
             match &marked {
                 Some(m) if m.start < line_start + line_len && m.end > line_start => {
@@ -683,7 +643,6 @@ impl Element for EditorElement {
 
             let y = text_bounds.top() + line_height * line as f32 - scroll.y;
 
-            // Выделение на этой строке.
             let line_end_with_newline = line_start + line_len + 1;
             if !selection.is_empty()
                 && selection.start < line_end_with_newline
@@ -693,7 +652,7 @@ impl Element for EditorElement {
                 let ec = (selection.end - line_start).min(line_len);
                 let x0 = shaped.x_for_index(char_to_byte(&text, sc));
                 let mut x1 = shaped.x_for_index(char_to_byte(&text, ec));
-                // Если выделение уходит за конец строки, показываем выделенный перевод строки.
+                // show the selected newline
                 if selection.end > line_start + line_len {
                     x1 += digit_width;
                 }
@@ -728,7 +687,6 @@ impl Element for EditorElement {
             lines.push(shaped);
         }
 
-        // Горизонтальная автопрокрутка.
         if editor.autoscroll {
             let margin = digit_width * 4.;
             let width = text_bounds.size.width;
@@ -759,7 +717,7 @@ impl Element for EditorElement {
             )
         });
 
-        // Сдвиг выделений после горизонтальной автопрокрутки (они считались со старым scroll.x).
+        // selections were computed with the old scroll.x
         let dx = editor.scroll.x - scroll.x;
         if dx != px(0.) {
             for q in &mut selections {
@@ -791,8 +749,6 @@ impl Element for EditorElement {
         cx: &mut App,
     ) {
         let focus_handle = self.editor.read(cx).focus_handle.clone();
-        // Регистрируем обработчик системного ввода для этого кадра: пока редактор
-        // в фокусе, весь набранный текст (и IME) приходит в EditorView.
         window.handle_input(
             &focus_handle,
             ElementInputHandler::new(bounds, self.editor.clone()),
@@ -808,7 +764,6 @@ impl Element for EditorElement {
                 window.paint_quad(q);
             }
 
-            // Номера строк.
             for (i, (number, x)) in prepaint.line_numbers.iter().enumerate() {
                 let y =
                     text_bounds.top() + line_height * (prepaint.first_line + i) as f32 - scroll.y;
@@ -822,8 +777,7 @@ impl Element for EditorElement {
                 );
             }
 
-            // Текст и выделение обрезаем по области текста, чтобы при горизонтальной
-            // прокрутке он не залезал на номера строк.
+            // clip so horizontally scrolled text doesn't draw over the gutter
             window.with_content_mask(
                 Some(ContentMask {
                     bounds: text_bounds,
@@ -867,9 +821,7 @@ impl Element for EditorElement {
     }
 }
 
-// ----------------------------------------------------------------------
-// Конвертация индексов: GPUI раскладывает строки в байтах UTF-8, ядро — в символах.
-// ----------------------------------------------------------------------
+// GPUI lays out lines in UTF-8 bytes, the core uses chars.
 
 fn char_to_byte(text: &str, col: usize) -> usize {
     text.char_indices()

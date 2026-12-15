@@ -1,4 +1,4 @@
-//! Общие UI-примитивы ReiCod: тема, позже — кнопки, списки, панели.
+//! Shared UI bits: theme for now.
 
 pub mod theme;
 

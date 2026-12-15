@@ -1,5 +1,4 @@
-//! Ядро редактора ReiCod: буфер, выделение, правки, история.
-//! Не зависит от UI — тестируется обычным `cargo test -p reicod-editor`.
+//! Editor core: buffer, selection, edits, history. No UI dependencies.
 
 pub mod buffer;
 pub mod history;

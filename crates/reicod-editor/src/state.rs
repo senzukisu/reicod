@@ -1,6 +1,4 @@
-//! `EditorState` — логика редактирования без UI: курсор, выделение, правки, undo/redo,
-//! IME-композиция. UI только переводит события клавиатуры/мыши в вызовы этих методов
-//! и рисует результат. Благодаря этому всё поведение покрывается обычными unit-тестами.
+//! Editing logic: cursor movement, edits, undo/redo and IME composition.
 
 use std::ops::Range;
 
@@ -15,21 +13,16 @@ pub const TAB_SIZE: usize = 4;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LastAction {
     None,
-    /// Набор текста; хранит позицию, где закончилась последняя вставка.
-    Typing {
-        end: usize,
-    },
+    Typing { end: usize },
     Deleting,
 }
 
 pub struct EditorState {
     buffer: Buffer,
     selection: Selection,
-    /// «Желаемая» колонка при движении вверх/вниз: если пройти через короткую строку,
-    /// курсор вернётся на прежнюю колонку на длинной.
+    /// Column to return to when moving up/down through shorter lines.
     goal_column: Option<usize>,
-    /// Диапазон «составляемого» текста IME (например, набор японского/китайского
-    /// или мёртвые клавиши). Пока он есть, текст подчёркивается и ещё не «зафиксирован».
+    /// Text being composed by an IME (underlined, not committed yet).
     marked: Option<Range<usize>>,
     history: History,
     last_action: LastAction,
@@ -75,7 +68,7 @@ impl EditorState {
         self.marked.clone()
     }
 
-    /// (строка, колонка) курсора, обе с нуля; колонка — в символах.
+    /// Zero-based (line, column in chars).
     pub fn cursor_point(&self) -> (usize, usize) {
         let pos = self.cursor();
         let line = self.buffer.char_to_line(pos);
@@ -86,11 +79,8 @@ impl EditorState {
         self.buffer.slice_to_string(self.selection.range())
     }
 
-    // ------------------------------------------------------------------
-    // Движение курсора
-    // ------------------------------------------------------------------
+    // Movement
 
-    /// Поставить курсор в `pos`. С `select = true` расширяет выделение (Shift).
     pub fn set_cursor(&mut self, pos: usize, select: bool) {
         let pos = pos.min(self.buffer.len_chars());
         self.selection = if select {
@@ -138,7 +128,6 @@ impl EditorState {
         self.set_cursor(target, select);
     }
 
-    /// Вертикальное движение на `delta` строк (отрицательное — вверх).
     pub fn move_vertical(&mut self, delta: isize, select: bool) {
         let (line, col) = self.cursor_point();
         let goal = self.goal_column.unwrap_or(col);
@@ -163,7 +152,7 @@ impl EditorState {
         self.move_vertical(1, select);
     }
 
-    /// «Умный» Home: сначала к первому непробельному символу, повторно — к началу строки.
+    /// Smart Home: first non-blank char, then column 0.
     pub fn move_line_start(&mut self, select: bool) {
         let (line, col) = self.cursor_point();
         let line_start = self.buffer.line_to_char(line);
@@ -195,7 +184,6 @@ impl EditorState {
         self.set_cursor(self.buffer.len_chars(), select);
     }
 
-    /// Выделить слово под позицией (двойной клик).
     pub fn select_word_at(&mut self, pos: usize) {
         let pos = pos.min(self.buffer.len_chars());
         let kind = |i: usize| self.buffer.char_at(i).map(CharKind::of);
@@ -215,7 +203,6 @@ impl EditorState {
         self.end_group();
     }
 
-    /// Выделить строку целиком вместе с переводом строки (тройной клик).
     pub fn select_line_at(&mut self, pos: usize) {
         let line = self.buffer.char_to_line(pos.min(self.buffer.len_chars()));
         let start = self.buffer.line_to_char(line);
@@ -229,17 +216,14 @@ impl EditorState {
         self.end_group();
     }
 
-    // ------------------------------------------------------------------
-    // Правки
-    // ------------------------------------------------------------------
+    // Editing
 
-    /// Вставить текст вместо выделения (обычный набор и вставка из буфера обмена).
     pub fn insert(&mut self, text: &str) {
         let range = self.selection.range();
         let text = normalize(text);
         let len = text.chars().count();
-        // Одиночный символ (обычный набор) склеиваем с предыдущим набором;
-        // пробел начинает новую группу — так Ctrl+Z отменяет по словам.
+        // Single typed chars merge into one undo step; whitespace starts a new
+        // one, so undo goes word by word.
         let typed_char = len == 1 && text != "\n";
         let coalesce = typed_char
             && range.is_empty()
@@ -250,12 +234,12 @@ impl EditorState {
         if typed_char {
             self.last_action = LastAction::Typing { end };
         } else {
-            // Enter, вставка из буфера, Tab — отдельные шаги undo.
+            // newline, paste, tab: separate undo steps
             self.end_group();
         }
     }
 
-    /// Enter: перевод строки + отступ текущей строки.
+    /// Inserts a newline, keeping the current indentation.
     pub fn newline(&mut self) {
         let (line, col) = self.cursor_point();
         let indent: String = self
@@ -268,7 +252,6 @@ impl EditorState {
         self.insert(&format!("\n{indent}"));
     }
 
-    /// Tab: пробелы до следующей позиции табуляции.
     pub fn insert_tab(&mut self) {
         let (_, col) = self.cursor_point();
         let n = TAB_SIZE - col % TAB_SIZE;
@@ -311,7 +294,7 @@ impl EditorState {
         self.delete_range(range);
     }
 
-    /// Вырезать: возвращает текст для буфера обмена. Без выделения — вся строка.
+    /// Without a selection cuts the whole line.
     pub fn cut(&mut self) -> String {
         if self.selection.is_empty() {
             let (line, _) = self.cursor_point();
@@ -361,14 +344,9 @@ impl EditorState {
         true
     }
 
-    // ------------------------------------------------------------------
-    // IME / платформенный ввод.
-    // GPUI вызывает эти методы через `EntityInputHandler` (диапазоны там в UTF-16,
-    // UI-слой конвертирует их в символы перед вызовом).
-    // ------------------------------------------------------------------
+    // Platform text input / IME. Ranges are already converted from UTF-16.
 
-    /// Зафиксировать текст: заменить `range` (по умолчанию — составляемый текст
-    /// или выделение) и снять «составление».
+    /// Commits text into `range` (defaults to the marked text or the selection).
     pub fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str) {
         let was_composing = self.marked.is_some();
         let range = self.clamp(
@@ -388,8 +366,7 @@ impl EditorState {
         }
     }
 
-    /// Промежуточный текст IME: заменяет `range` и помечает вставленное как «составляемое».
-    /// `selected` — выделение внутри нового текста (в символах относительно его начала).
+    /// Inserts in-progress IME text and marks it. `selected` is relative to `text`.
     pub fn replace_and_mark_text_in_range(
         &mut self,
         range: Option<Range<usize>>,
@@ -401,7 +378,7 @@ impl EditorState {
                 .or_else(|| self.marked.clone())
                 .unwrap_or(self.selection.range()),
         );
-        // Все шаги одной композиции склеиваются в одну транзакцию undo.
+        // the whole composition is one undo step
         let coalesce = self.marked.is_some();
         if !coalesce {
             self.history.break_group();
@@ -423,10 +400,6 @@ impl EditorState {
         self.history.break_group();
     }
 
-    // ------------------------------------------------------------------
-    // Внутреннее
-    // ------------------------------------------------------------------
-
     fn delete_range(&mut self, range: Range<usize>) {
         if range.is_empty() {
             return;
@@ -440,7 +413,7 @@ impl EditorState {
         self.last_action = LastAction::Deleting;
     }
 
-    /// Единственная точка, через которую меняется буфер (кроме undo/redo).
+    /// All edits except undo/redo go through here.
     fn edit(&mut self, range: Range<usize>, text: &str, after: Selection, coalesce: bool) {
         let before = self.selection;
         let deleted = self.buffer.replace(range.clone(), text);
@@ -468,8 +441,7 @@ impl EditorState {
         range.start.min(len)..range.end.min(len)
     }
 
-    /// Предыдущая граница графемы. Графема — то, что пользователь видит как «один символ»:
-    /// `é` из двух code point'ов, эмодзи с модификаторами и т.п. Курсор никогда не встаёт внутрь.
+    /// Grapheme boundaries, so the cursor never lands inside `é` or an emoji.
     pub fn prev_grapheme(&self, pos: usize) -> usize {
         if pos == 0 {
             return 0;
@@ -478,7 +450,7 @@ impl EditorState {
         let line_start = self.buffer.line_to_char(line);
         let col = pos - line_start;
         if col == 0 {
-            return pos - 1; // перескакиваем через `\n` на предыдущую строку
+            return pos - 1;
         }
         let boundaries = grapheme_boundaries(&self.buffer.line_text(line));
         let prev = boundaries
@@ -514,7 +486,6 @@ impl EditorState {
     fn prev_word_start(&self, pos: usize) -> usize {
         let rope = self.buffer.rope();
         let mut i = pos;
-        // Пропускаем пробелы (не переходя строку, если перед курсором есть текст).
         while i > 0 && matches!(rope.char(i - 1), ' ' | '\t') {
             i -= 1;
         }
@@ -574,7 +545,7 @@ impl CharKind {
     }
 }
 
-/// Границы графем в строке, в индексах символов (а не байтов!).
+/// Grapheme boundaries as char (not byte) offsets.
 fn grapheme_boundaries(line: &str) -> Vec<usize> {
     let mut out = Vec::new();
     let mut chars = 0;
@@ -612,7 +583,7 @@ mod tests {
 
     #[test]
     fn grapheme_navigation_skips_combining_and_emoji() {
-        // "е" + U+0301 (комбинируемое ударение) и эмодзи-семья из 7 code point'ов.
+        // е + combining acute, then a ZWJ family emoji
         let text = "е\u{301}👨‍👩‍👧x";
         let mut s = state(text, 0);
         s.move_right(false);
@@ -740,7 +711,7 @@ mod tests {
 
     #[test]
     fn ime_composition_then_commit() {
-        // Эмуляция японского IME: набираем «に», потом «にほ», потом фиксируем «日本».
+        // Japanese IME: に -> にほ -> commit 日本
         let mut s = state("a", 1);
         s.replace_and_mark_text_in_range(None, "に", None);
         assert_eq!(s.marked_range(), Some(1..2));
@@ -751,7 +722,6 @@ mod tests {
         assert_eq!(s.text(), "a日本");
         assert_eq!(s.marked_range(), None);
         assert_eq!(s.cursor(), 3);
-        // Вся композиция отменяется одним шагом.
         s.undo();
         assert_eq!(s.text(), "a");
     }
