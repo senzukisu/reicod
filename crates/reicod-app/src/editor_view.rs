@@ -460,6 +460,8 @@ impl Render for EditorView {
         if let Some(syntax) = &mut self.syntax {
             syntax.sync(self.state.buffer());
         }
+        let tab_size = crate::settings::get(cx).tab_size(self.language_name());
+        self.state.set_tab_size(tab_size);
         let theme = theme(cx);
         gpui::div()
             .id("editor")

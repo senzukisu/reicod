@@ -33,7 +33,8 @@ fn menus() -> Vec<Menu> {
         Menu {
             name: "ReiCod",
             entries: vec![
-                Item("Сменить тему", Box::new(ws::ToggleTheme)),
+                Item("Настройки", Box::new(ws::OpenSettings)),
+                Item("Открыть settings.toml", Box::new(ws::OpenSettingsFile)),
                 Separator,
                 Item("Выход", Box::new(Quit)),
             ],
@@ -356,7 +357,7 @@ fn icon_font(cx: &App) -> &'static str {
     })
 }
 
-fn window_buttons(window: &mut Window, cx: &App) -> impl IntoElement {
+pub fn window_buttons(window: &mut Window, cx: &App) -> impl IntoElement {
     let theme = theme(cx);
     let font = icon_font(cx);
 

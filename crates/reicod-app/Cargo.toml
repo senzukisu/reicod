@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 reicod-editor.workspace = true
+reicod-settings.workspace = true
 reicod-syntax.workspace = true
 reicod-ui.workspace = true
 reicod-workspace.workspace = true

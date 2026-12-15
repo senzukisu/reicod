@@ -20,6 +20,7 @@ cargo test -p reicod-editor -p reicod-workspace
 - [docs/architecture.md](docs/architecture.md) — как устроен код
 - [docs/stage-1.md](docs/stage-1.md) — что сделано в 0.1 и почему так
 - [docs/keymap.md](docs/keymap.md) — горячие клавиши
+- [docs/settings.md](docs/settings.md) — настройки и свои языки
 - [CHANGELOG.md](CHANGELOG.md)
 
 ## План

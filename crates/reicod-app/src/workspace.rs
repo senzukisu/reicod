@@ -5,7 +5,8 @@ use gpui::{
     PromptLevel, SharedString, Subscription, Window,
 };
 use reicod_editor::{Buffer, LineEnding};
-use reicod_ui::{theme, Theme};
+use reicod_settings::ThemeMode;
+use reicod_ui::theme;
 
 use crate::editor_view::{EditorEvent, EditorView};
 use crate::file_tree_panel::{FileTreeEvent, FileTreePanel};
@@ -15,6 +16,8 @@ actions!(
     workspace,
     [
         OpenFolder,
+        OpenSettings,
+        OpenSettingsFile,
         ToggleTheme,
         FocusFileTree,
         FocusEditor,
@@ -52,6 +55,7 @@ impl Workspace {
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.update_title_bar(cx);
+                    crate::settings::reload(cx);
                 }
             }),
         ];
@@ -133,7 +137,12 @@ impl Workspace {
             }),
             cx.subscribe(&editor, |this, _, event: &EditorEvent, cx| {
                 this.message = Some(match event {
-                    EditorEvent::Saved(path) => format!("Сохранено: {}", path.display()).into(),
+                    EditorEvent::Saved(path) => {
+                        if crate::settings::is_settings_file(path, cx) {
+                            crate::settings::reload(cx);
+                        }
+                        format!("Сохранено: {}", path.display()).into()
+                    }
                     EditorEvent::SaveFailed(err) => format!("Ошибка сохранения: {err}").into(),
                 });
                 cx.notify();
@@ -248,7 +257,42 @@ impl Workspace {
     }
 
     fn toggle_theme(&mut self, _: &ToggleTheme, _: &mut Window, cx: &mut Context<Self>) {
-        Theme::toggle(cx);
+        let next = match crate::settings::get(cx).theme {
+            ThemeMode::Dark => "light",
+            ThemeMode::Light => "dark",
+        };
+        crate::settings::update(cx, |file| file.set(&["theme"], next));
+    }
+
+    fn open_settings(&mut self, _: &OpenSettings, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(workspace) = window.window_handle().downcast::<Workspace>() else {
+            return;
+        };
+        crate::settings_window::open(workspace, cx);
+    }
+
+    fn open_settings_file(
+        &mut self,
+        _: &OpenSettingsFile,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_settings_in_editor(window, cx);
+    }
+
+    pub fn open_settings_in_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = crate::settings::path(cx) else {
+            self.message = Some("Не найдена папка настроек".into());
+            cx.notify();
+            return;
+        };
+        match crate::settings::ensure_file(&path) {
+            Ok(_) => self.open_file(path, window, cx),
+            Err(err) => {
+                self.message = Some(format!("{}: {err}", path.display()).into());
+                cx.notify();
+            }
+        }
     }
 
     fn focus_file_tree(&mut self, _: &FocusFileTree, window: &mut Window, cx: &mut Context<Self>) {
@@ -301,6 +345,9 @@ impl Workspace {
             };
             right = right.child(position).child(line_ending).child("UTF-8");
             right = right.child(editor.language_name().unwrap_or("Текст").to_owned());
+        }
+        for error in crate::settings::errors(cx) {
+            left = left.child(div().text_color(theme.error).child(error.clone()));
         }
         if let Some(message) = &self.message {
             left = left.child(div().text_color(theme.text_accent).child(message.clone()));
@@ -355,6 +402,7 @@ impl Workspace {
             .child(hint("Ctrl+O", "Открыть папку"))
             .child(hint("Ctrl+Shift+E", "Дерево файлов"))
             .child(hint("Ctrl+S", "Сохранить"))
+            .child(hint("Ctrl+,", "Настройки"))
             .child(hint("Ctrl+K Ctrl+T", "Сменить тему"))
     }
 }
@@ -378,6 +426,8 @@ impl Render for Workspace {
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::open_folder))
             .on_action(cx.listener(Self::toggle_theme))
+            .on_action(cx.listener(Self::open_settings))
+            .on_action(cx.listener(Self::open_settings_file))
             .on_action(cx.listener(Self::focus_file_tree))
             .on_action(cx.listener(Self::focus_editor))
             .on_action(cx.listener(Self::refresh_file_tree))

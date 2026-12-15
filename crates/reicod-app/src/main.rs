@@ -5,6 +5,8 @@ mod editor_view;
 mod file_tree_panel;
 mod keymap;
 mod languages;
+mod settings;
+mod settings_window;
 mod title_bar;
 mod workspace;
 
@@ -14,7 +16,6 @@ use gpui::{
     px, size, App, AppContext as _, Bounds, Focusable, TaskExt as _, TitlebarOptions, WindowBounds,
     WindowOptions,
 };
-use reicod_ui::Theme;
 
 use crate::workspace::Workspace;
 
@@ -32,8 +33,7 @@ fn main() {
     };
 
     gpui_platform::application().run(move |cx: &mut App| {
-        Theme::init(cx);
-        languages::init(cx);
+        settings::init(cx);
         keymap::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
 

@@ -17,6 +17,7 @@ pub struct Theme {
     pub text: Hsla,
     pub text_muted: Hsla,
     pub text_accent: Hsla,
+    pub error: Hsla,
 
     pub element_hover: Hsla,
     pub element_selected: Hsla,
@@ -77,6 +78,7 @@ impl Theme {
             text: c(0xdcdfe4),
             text_muted: c(0x8b919e),
             text_accent: c(0x74ade8),
+            error: c(0xe06c75),
             element_hover: c(0x2a2d36),
             element_selected: c(0x323745),
             cursor: c(0x74ade8),
@@ -131,6 +133,7 @@ impl Theme {
             text: c(0x24292f),
             text_muted: c(0x6e7781),
             text_accent: c(0x0969da),
+            error: c(0xcf222e),
             element_hover: c(0xe8e8eb),
             element_selected: c(0xdcdde3),
             cursor: c(0x0969da),
@@ -178,20 +181,6 @@ impl Theme {
             }
             name = &name[..name.rfind('.')?];
         }
-    }
-
-    pub fn init(cx: &mut App) {
-        cx.set_global(Theme::dark());
-    }
-
-    pub fn toggle(cx: &mut App) {
-        let next = if cx.global::<Theme>().is_dark {
-            Theme::light()
-        } else {
-            Theme::dark()
-        };
-        cx.set_global(next);
-        cx.refresh_windows();
     }
 }
 

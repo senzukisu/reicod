@@ -12,6 +12,7 @@ pub fn bind_keys(cx: &mut App) {
     let bindings: Vec<(&str, Box<dyn Action>, Option<&str>)> = vec![
         ("secondary-q", Box::new(Quit), None),
         ("secondary-o", Box::new(ws::OpenFolder), Some(WORKSPACE)),
+        ("secondary-,", Box::new(ws::OpenSettings), Some(WORKSPACE)),
         (
             "secondary-shift-e",
             Box::new(ws::FocusFileTree),
