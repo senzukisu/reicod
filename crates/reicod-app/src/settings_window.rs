@@ -1,13 +1,14 @@
-//! Settings window. Every control writes straight to settings.toml; text fields
-//! (models, endpoints) are edited in the file for now.
+//! Settings window, laid out like Zed's: searchable page tree on the left,
+//! sections of rows on the right. Every control writes straight to settings.toml.
 
 use std::ops::Range;
-use std::path::Path;
+use std::rc::Rc;
 
 use gpui::{
-    div, prelude::*, px, size, uniform_list, AnyElement, App, Bounds, ClickEvent, Context,
-    ElementId, FocusHandle, Focusable, Global, SharedString, TitlebarOptions,
-    UniformListScrollHandle, Window, WindowBounds, WindowControlArea, WindowHandle, WindowOptions,
+    anchored, deferred, div, prelude::*, px, size, uniform_list, AnyElement, App, Bounds,
+    ClickEvent, Context, ElementId, Entity, FocusHandle, Focusable, Global, ScrollHandle,
+    SharedString, Subscription, TitlebarOptions, UniformListScrollHandle, Window, WindowBounds,
+    WindowControlArea, WindowHandle, WindowOptions,
 };
 use reicod_settings::{
     KeyStatus, Provider, Settings, ThemeMode, FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, TAB_SIZE_RANGE,
@@ -16,6 +17,7 @@ use reicod_syntax::LanguageRegistry;
 use reicod_ui::{theme, Theme};
 
 use crate::settings;
+use crate::text_input::{TextInput, TextInputEvent};
 use crate::title_bar;
 use crate::workspace::Workspace;
 
@@ -34,7 +36,7 @@ pub fn open(workspace: WindowHandle<Workspace>, cx: &mut App) {
         }
     }
 
-    let bounds = Bounds::centered(None, size(px(920.), px(680.)), cx);
+    let bounds = Bounds::centered(None, size(px(1000.), px(720.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
@@ -42,11 +44,11 @@ pub fn open(workspace: WindowHandle<Workspace>, cx: &mut App) {
             appears_transparent: true,
             ..Default::default()
         }),
-        window_min_size: Some(size(px(640.), px(420.))),
+        window_min_size: Some(size(px(700.), px(460.))),
         ..Default::default()
     };
-    let window = cx.open_window(options, move |_, cx| {
-        cx.new(|cx| SettingsWindow::new(workspace, cx))
+    let window = cx.open_window(options, move |window, cx| {
+        cx.new(|cx| SettingsWindow::new(workspace, window, cx))
     });
     cx.spawn(async move |cx| {
         let handle = window.await?;
@@ -56,32 +58,40 @@ pub fn open(workspace: WindowHandle<Workspace>, cx: &mut App) {
     .detach_and_log_err(cx);
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Section {
-    Appearance,
-    Editor,
-    Languages,
-    Extensions,
-    Ai,
+/// A page of the nav tree.
+struct Page {
+    title: &'static str,
+    sections: Vec<Section>,
 }
 
-impl Section {
-    const ALL: [Section; 5] = [
-        Section::Appearance,
-        Section::Editor,
-        Section::Languages,
-        Section::Extensions,
-        Section::Ai,
-    ];
+struct Section {
+    title: SharedString,
+    rows: Vec<Row>,
+}
 
-    fn title(self) -> &'static str {
-        match self {
-            Section::Appearance => "Внешний вид",
-            Section::Editor => "Редактор",
-            Section::Languages => "Языки",
-            Section::Extensions => "Расширения",
-            Section::Ai => "ИИ-агенты",
+struct Row {
+    title: SharedString,
+    description: Option<SharedString>,
+    control: AnyElement,
+}
+
+impl Row {
+    fn new(title: impl Into<SharedString>, control: impl IntoElement) -> Self {
+        Self {
+            title: title.into(),
+            description: None,
+            control: control.into_any_element(),
         }
+    }
+
+    fn description(mut self, text: impl Into<SharedString>) -> Self {
+        self.description = Some(text.into());
+        self
+    }
+
+    fn matches(&self, query: &str) -> bool {
+        let contains = |s: &str| s.to_lowercase().contains(query);
+        contains(&self.title) || self.description.as_deref().is_some_and(contains)
     }
 }
 
@@ -103,14 +113,30 @@ impl FontTarget {
 pub struct SettingsWindow {
     focus_handle: FocusHandle,
     workspace: WindowHandle<Workspace>,
-    section: Section,
-    font_picker: Option<FontTarget>,
+    search: Entity<TextInput>,
+    page: usize,
+    expanded: Vec<bool>,
+    open_dropdown: Option<&'static str>,
     fonts: Vec<SharedString>,
     fonts_scroll: UniformListScrollHandle,
+    content_scroll: ScrollHandle,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl SettingsWindow {
-    fn new(workspace: WindowHandle<Workspace>, cx: &mut Context<Self>) -> Self {
+    fn new(
+        workspace: WindowHandle<Workspace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let search = cx.new(|cx| TextInput::new("Поиск настроек…", cx));
+        let subscription = cx.subscribe(&search, |this, _, _: &TextInputEvent, cx| {
+            this.open_dropdown = None;
+            this.content_scroll.set_offset(Default::default());
+            cx.notify();
+        });
+        search.focus_handle(cx).focus(window, cx);
+
         let mut fonts: Vec<SharedString> = cx
             .text_system()
             .all_font_names()
@@ -120,13 +146,18 @@ impl SettingsWindow {
             .collect();
         fonts.sort_by_key(|f| f.to_lowercase());
         fonts.dedup();
+
         Self {
             focus_handle: cx.focus_handle(),
             workspace,
-            section: Section::Appearance,
-            font_picker: None,
+            search,
+            page: 0,
+            expanded: vec![true, false, false, false, false],
+            open_dropdown: None,
             fonts,
             fonts_scroll: UniformListScrollHandle::new(),
+            content_scroll: ScrollHandle::new(),
+            _subscriptions: vec![subscription],
         }
     }
 
@@ -137,6 +168,493 @@ impl SettingsWindow {
         });
     }
 
+    fn query(&self, cx: &App) -> String {
+        self.search.read(cx).text().trim().to_lowercase()
+    }
+
+    fn go_to(&mut self, page: usize, section: Option<usize>, cx: &mut Context<Self>) {
+        self.page = page;
+        self.open_dropdown = None;
+        self.search.update(cx, |input, cx| input.clear(cx));
+        match section {
+            // child 0 is the header, 1 the page title
+            Some(section) => self.content_scroll.scroll_to_top_of_item(section + 2),
+            None => self.content_scroll.set_offset(Default::default()),
+        }
+        cx.notify();
+    }
+
+    // --- pages ---
+
+    fn pages(&self, s: &Settings, cx: &mut Context<Self>) -> Vec<Page> {
+        vec![
+            self.appearance_page(s, cx),
+            self.editor_page(s, cx),
+            self.languages_page(s, cx),
+            self.extensions_page(cx),
+            self.ai_page(s, cx),
+        ]
+    }
+
+    fn appearance_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
+        let current = match s.theme {
+            ThemeMode::Dark => "dark",
+            ThemeMode::Light => "light",
+        };
+        let themes = vec![
+            ("dark".into(), "Тёмная".into()),
+            ("light".into(), "Светлая".into()),
+        ];
+        Page {
+            title: "Внешний вид",
+            sections: vec![
+                Section {
+                    title: "Тема".into(),
+                    rows: vec![Row::new(
+                        "Тема",
+                        self.dropdown("theme", current, themes, cx, |value, cx| {
+                            settings::update(cx, |f| f.set(&["theme"], value.as_ref()))
+                        }),
+                    )
+                    .description("Оформление интерфейса и редактора.")],
+                },
+                Section {
+                    title: "Шрифт интерфейса".into(),
+                    rows: vec![
+                        Row::new(
+                            "Шрифт",
+                            self.font_dropdown(FontTarget::Ui, &s.ui.font_family, cx),
+                        )
+                        .description("Меню, панели и строка состояния."),
+                        Row::new(
+                            "Размер",
+                            float_stepper(
+                                "ui-size",
+                                s.ui.font_size,
+                                1.0,
+                                FONT_SIZE_RANGE,
+                                &["ui", "font_size"],
+                                cx,
+                            ),
+                        ),
+                    ],
+                },
+            ],
+        }
+    }
+
+    fn editor_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
+        Page {
+            title: "Редактор",
+            sections: vec![
+                Section {
+                    title: "Шрифт".into(),
+                    rows: vec![
+                        Row::new(
+                            "Шрифт",
+                            self.font_dropdown(FontTarget::Editor, &s.editor.font_family, cx),
+                        )
+                        .description(
+                            "Лучше моноширинный: Consolas, Cascadia Code, JetBrains Mono.",
+                        ),
+                        Row::new(
+                            "Размер",
+                            float_stepper(
+                                "editor-size",
+                                s.editor.font_size,
+                                1.0,
+                                FONT_SIZE_RANGE,
+                                &["editor", "font_size"],
+                                cx,
+                            ),
+                        ),
+                        Row::new(
+                            "Межстрочный интервал",
+                            float_stepper(
+                                "line-height",
+                                s.editor.line_height,
+                                0.1,
+                                LINE_HEIGHT_RANGE,
+                                &["editor", "line_height"],
+                                cx,
+                            ),
+                        )
+                        .description("Во сколько раз строка выше размера шрифта."),
+                    ],
+                },
+                Section {
+                    title: "Отступы".into(),
+                    rows: vec![Row::new(
+                        "Ширина табуляции",
+                        int_stepper(
+                            "tab-size".into(),
+                            s.editor.tab_size,
+                            &["editor", "tab_size"],
+                            cx,
+                        ),
+                    )
+                    .description(
+                        "Сколько пробелов вставляет Tab. Можно задать отдельно для языка.",
+                    )],
+                },
+            ],
+        }
+    }
+
+    fn languages_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
+        let mut languages: Vec<(String, Vec<String>, bool)> = LanguageRegistry::builtin()
+            .languages()
+            .map(|l| (l.name().to_owned(), l.config.path_suffixes.clone(), false))
+            .collect();
+        for language in crate::languages::registry(cx).languages() {
+            if language.dir.is_some() {
+                let suffixes = language.config.path_suffixes.clone();
+                languages.push((language.name().to_owned(), suffixes, true));
+            }
+        }
+
+        let sections = languages
+            .into_iter()
+            .map(|(name, builtin, user)| {
+                let language = s.language(&name);
+                let files = builtin
+                    .iter()
+                    .chain(&language.path_suffixes)
+                    .map(|s| {
+                        if s.contains('.') || s.starts_with(char::is_uppercase) {
+                            s.clone()
+                        } else {
+                            format!(".{s}")
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("  ");
+                let tab_note = if language.tab_size.is_none() {
+                    "Как в редакторе."
+                } else {
+                    "Своя для этого языка."
+                };
+                let path = |key: &str| vec!["languages".to_owned(), name.clone(), key.to_owned()];
+                Section {
+                    title: if user {
+                        format!("{name} · свой").into()
+                    } else {
+                        name.clone().into()
+                    },
+                    rows: vec![
+                        Row::new(
+                            "Подсветка",
+                            toggle(
+                                format!("enabled-{name}").into(),
+                                language.enabled,
+                                path("enabled"),
+                                cx,
+                            ),
+                        )
+                        .description("Если выключить, файлы открываются как обычный текст."),
+                        Row::new("Файлы", div()).description(format!(
+                            "{files}. Свои добавляются через path_suffixes в settings.toml."
+                        )),
+                        Row::new(
+                            "Ширина табуляции",
+                            int_stepper(
+                                format!("tab-{name}").into(),
+                                s.tab_size(Some(&name)),
+                                &["languages", &name, "tab_size"],
+                                cx,
+                            ),
+                        )
+                        .description(tab_note),
+                    ],
+                }
+            })
+            .collect();
+        Page {
+            title: "Языки",
+            sections,
+        }
+    }
+
+    fn extensions_page(&self, cx: &mut Context<Self>) -> Page {
+        let theme = theme(cx).clone();
+        let mut folder = Vec::new();
+        if let Some(dir) = reicod_settings::extensions_dir() {
+            let shown = dir.display().to_string();
+            folder.push(
+                Row::new(
+                    "Папка языков",
+                    button("open-dir", "Открыть", &theme).on_click(move |_, _, cx| {
+                        let _ = std::fs::create_dir_all(&dir);
+                        cx.open_with_system(&dir);
+                    }),
+                )
+                .description(format!(
+                    "{shown}. Язык — папка с config.toml и highlights.scm."
+                )),
+            );
+        }
+
+        let mut installed: Vec<Row> = crate::languages::registry(cx)
+            .languages()
+            .filter(|l| l.dir.is_some())
+            .map(|l| {
+                Row::new(l.name().to_owned(), div()).description(format!(
+                    "грамматика {}, файлы: {}",
+                    l.config.grammar,
+                    l.config.path_suffixes.join(", ")
+                ))
+            })
+            .collect();
+        if installed.is_empty() {
+            installed.push(Row::new("Пока пусто", div()).description(
+                "Пример config.toml: name = \"RON\", grammar = \"rust\", path_suffixes = [\"ron\"]. \
+                 Загрузка новых грамматик в WASM появится позже.",
+            ));
+        }
+        for error in settings::errors(cx) {
+            installed.push(Row::new("Ошибка", div()).description(error.clone()));
+        }
+
+        Page {
+            title: "Расширения",
+            sections: vec![
+                Section {
+                    title: "Свои языки".into(),
+                    rows: folder,
+                },
+                Section {
+                    title: "Установленные".into(),
+                    rows: installed,
+                },
+            ],
+        }
+    }
+
+    fn ai_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
+        let theme = theme(cx).clone();
+        let muted = |text: String| div().text_color(theme.text_muted).child(text);
+        let default =
+            s.ai.default_agent
+                .clone()
+                .or_else(|| s.ai.agents.first().map(|a| a.name.clone()))
+                .unwrap_or_default();
+
+        let mut general = Vec::new();
+        if !s.ai.agents.is_empty() {
+            let names =
+                s.ai.agents
+                    .iter()
+                    .map(|a| (a.name.clone().into(), a.name.clone().into()))
+                    .collect();
+            general.push(
+                Row::new(
+                    "Основной агент",
+                    self.dropdown("default-agent", &default, names, cx, |value, cx| {
+                        settings::update(cx, |f| f.set(&["ai", "default_agent"], value.as_ref()))
+                    }),
+                )
+                .description("Будет отвечать в панели агента (появится в 0.7)."),
+            );
+        }
+        let providers = Provider::ALL
+            .iter()
+            .map(|p| (p.key().into(), p.label().into()))
+            .collect();
+        general.push(
+            Row::new(
+                "Добавить агента",
+                self.dropdown("add-agent", "", providers, cx, |value, cx| {
+                    if let Some(provider) = Provider::ALL
+                        .into_iter()
+                        .find(|p| p.key() == value.as_ref())
+                    {
+                        settings::update(cx, |f| f.push_agent(&provider.template()));
+                    }
+                }),
+            )
+            .description(
+                "Anthropic, OpenAI, совместимый сервер, Ollama или локальный агент по ACP.",
+            ),
+        );
+
+        let mut sections = vec![Section {
+            title: "Агенты".into(),
+            rows: general,
+        }];
+        for (ix, agent) in s.ai.agents.iter().enumerate() {
+            let mut rows = vec![Row::new("Провайдер", muted(agent.provider.label().into()))];
+            if let Some(model) = &agent.model {
+                rows.push(Row::new("Модель", muted(model.clone())));
+            }
+            if let Some(endpoint) = &agent.endpoint {
+                rows.push(Row::new("Адрес", muted(endpoint.clone())));
+            }
+            if let Some(command) = &agent.command {
+                let line = std::iter::once(command.clone())
+                    .chain(agent.args.clone())
+                    .collect::<Vec<_>>();
+                rows.push(Row::new("Команда", muted(line.join(" "))));
+            }
+            let var = agent.api_key_env.clone().unwrap_or_default();
+            match Settings::agent_key_status(agent) {
+                KeyStatus::NotNeeded => {}
+                KeyStatus::Found => rows.push(
+                    Row::new("Ключ", div().text_color(theme.text_accent).child("найден"))
+                        .description(format!("Из переменной окружения {var}.")),
+                ),
+                KeyStatus::Missing => rows.push(
+                    Row::new("Ключ", div().text_color(theme.error).child("не задан")).description(
+                        format!("Задай переменную окружения {var} и перезапусти ReiCod."),
+                    ),
+                ),
+            }
+            rows.push(
+                Row::new(
+                    "Удалить агента",
+                    button(format!("remove-{ix}"), "Удалить", &theme)
+                        .on_click(move |_, _, cx| settings::update(cx, |f| f.remove_agent(ix))),
+                )
+                .description("Модель, адрес и команду пока меняют в settings.toml."),
+            );
+            sections.push(Section {
+                title: agent.name.clone().into(),
+                rows,
+            });
+        }
+        Page {
+            title: "ИИ-агенты",
+            sections,
+        }
+    }
+
+    // --- controls ---
+
+    fn dropdown(
+        &self,
+        id: &'static str,
+        current: &str,
+        options: Vec<(SharedString, SharedString)>,
+        cx: &mut Context<Self>,
+        on_select: impl Fn(SharedString, &mut App) + 'static,
+    ) -> AnyElement {
+        let theme = theme(cx).clone();
+        let label = options
+            .iter()
+            .find(|(value, _)| value.as_ref() == current)
+            .map(|(_, label)| label.clone())
+            .unwrap_or_else(|| "Выбрать…".into());
+        let on_select = Rc::new(on_select);
+
+        let mut list = popover(id, &theme, cx);
+        for (value, option) in options {
+            let selected = value.as_ref() == current;
+            let on_select = on_select.clone();
+            list = list.child(
+                option_row(
+                    ElementId::Name(format!("{id}-{value}").into()),
+                    option,
+                    selected,
+                    &theme,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.open_dropdown = None;
+                    on_select(value.clone(), cx);
+                    cx.notify();
+                })),
+            );
+        }
+        self.with_popover(id, dropdown_button(id, label, None, &theme), list, cx)
+    }
+
+    fn font_dropdown(
+        &self,
+        target: FontTarget,
+        current: &Option<String>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = theme(cx).clone();
+        let id = match target {
+            FontTarget::Ui => "ui-font",
+            FontTarget::Editor => "editor-font",
+        };
+        let label: SharedString = match current {
+            Some(family) => family.clone().into(),
+            None => {
+                let default = match target {
+                    FontTarget::Ui => Theme::dark().ui_font_family,
+                    FontTarget::Editor => Theme::dark().buffer_font_family,
+                };
+                format!("{default} (по умолчанию)").into()
+            }
+        };
+        let preview = current.clone().map(SharedString::from);
+        let current = current.clone();
+
+        let list = popover(id, &theme, cx).w(px(280.)).h(px(320.)).child(
+            uniform_list(
+                "fonts",
+                self.fonts.len() + 1,
+                cx.processor(move |this, range: Range<usize>, _, cx| {
+                    let theme = reicod_ui::theme(cx).clone();
+                    range
+                        .map(|ix| {
+                            // row 0 resets to the default font
+                            let family = ix.checked_sub(1).map(|i| this.fonts[i].clone());
+                            let selected = family.as_deref() == current.as_deref();
+                            let label = family.clone().unwrap_or_else(|| "По умолчанию".into());
+                            option_row(ix.into(), label, selected, &theme).on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    this.open_dropdown = None;
+                                    let path = target.path();
+                                    match &family {
+                                        Some(f) => {
+                                            settings::update(cx, |file| file.set(&path, f.as_ref()))
+                                        }
+                                        None => settings::update(cx, |file| file.remove(&path)),
+                                    }
+                                },
+                            ))
+                        })
+                        .collect::<Vec<_>>()
+                }),
+            )
+            .flex_1()
+            .track_scroll(&self.fonts_scroll),
+        );
+        self.with_popover(id, dropdown_button(id, label, preview, &theme), list, cx)
+    }
+
+    fn with_popover(
+        &self,
+        id: &'static str,
+        button: gpui::Stateful<gpui::Div>,
+        list: gpui::Stateful<gpui::Div>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let open = self.open_dropdown == Some(id);
+        div()
+            .flex()
+            .flex_col()
+            .items_end()
+            .child(button.on_click(cx.listener(move |this, _, _, cx| {
+                this.open_dropdown = if this.open_dropdown == Some(id) {
+                    None
+                } else {
+                    Some(id)
+                };
+                cx.notify();
+            })))
+            .when(open, |el| {
+                el.child(
+                    deferred(anchored().snap_to_window_with_margin(px(8.)).child(list))
+                        .with_priority(1),
+                )
+            })
+            .into_any_element()
+    }
+
+    // --- layout ---
+
     fn render_title_bar(&self, window: &mut Window, cx: &App) -> impl IntoElement {
         let theme = theme(cx);
         div()
@@ -145,8 +663,6 @@ impl SettingsWindow {
             .flex()
             .items_center()
             .bg(theme.title_bar_background)
-            .border_b_1()
-            .border_color(theme.border)
             .child(
                 div()
                     .id("settings-drag")
@@ -162,28 +678,52 @@ impl SettingsWindow {
             .child(title_bar::window_buttons(window, cx))
     }
 
-    fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_nav(
+        &self,
+        pages: &[Page],
+        searching: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = theme(cx).clone();
-        let mut list = div()
-            .w(px(200.))
-            .flex_none()
-            .h_full()
-            .p_2()
+        let icons = title_bar::icon_font(cx);
+        let search = div()
+            .h(px(32.))
+            .mb_2()
+            .px_2()
+            .flex()
+            .items_center()
+            .gap_2()
+            .rounded_md()
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.background)
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(theme.text_muted)
+                    .when(!icons.is_empty(), |el| el.font_family(icons))
+                    .child(if icons.is_empty() { "⌕" } else { "\u{E721}" }),
+            )
+            .child(self.search.clone());
+
+        let mut nav = div()
+            .id("settings-nav")
+            .flex_1()
+            .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap_0p5()
-            .bg(theme.panel_background)
-            .border_r_1()
-            .border_color(theme.border);
-        for section in Section::ALL {
-            let selected = section == self.section;
-            list = list.child(
+            .gap_0p5();
+        for (ix, page) in pages.iter().enumerate() {
+            let selected = !searching && ix == self.page;
+            let expanded = self.expanded[ix];
+            nav = nav.child(
                 div()
-                    .id(section.title())
+                    .id(page.title)
                     .h(px(30.))
-                    .px_3()
+                    .px_2()
                     .flex()
                     .items_center()
+                    .gap_2()
                     .rounded_md()
                     .cursor_pointer()
                     .text_color(if selected {
@@ -193,453 +733,139 @@ impl SettingsWindow {
                     })
                     .when(selected, |el| el.bg(theme.element_selected))
                     .hover(|el| el.bg(theme.element_hover))
-                    .child(section.title())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.section = section;
-                        this.font_picker = None;
-                        cx.notify();
-                    })),
-            );
-        }
-        list.child(div().flex_1()).child(
-            link("open-file", "Открыть settings.toml", &theme)
-                .on_click(cx.listener(|this, _, _, cx| this.open_settings_file(cx))),
-        )
-    }
-
-    fn render_appearance(&self, s: &Settings, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let theme = theme(cx).clone();
-        vec![
-            row(
-                "Тема",
-                None::<&str>,
-                segmented(
-                    "theme",
-                    &[("Тёмная", "dark"), ("Светлая", "light")],
-                    match s.theme {
-                        ThemeMode::Dark => "dark",
-                        ThemeMode::Light => "light",
-                    },
-                    |value, cx| settings::update(cx, |f| f.set(&["theme"], value)),
-                    &theme,
-                ),
-                &theme,
-            ),
-            self.font_row("Шрифт интерфейса", FontTarget::Ui, &s.ui.font_family, cx),
-            row(
-                "Размер шрифта интерфейса",
-                None::<&str>,
-                stepper(
-                    "ui-size",
-                    format!("{}", s.ui.font_size),
-                    s.ui.font_size,
-                    1.0,
-                    FONT_SIZE_RANGE,
-                    &["ui", "font_size"],
-                    &theme,
-                ),
-                &theme,
-            ),
-        ]
-    }
-
-    fn render_editor(&self, s: &Settings, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let theme = theme(cx).clone();
-        let tab = s.editor.tab_size as f32;
-        vec![
-            self.font_row(
-                "Шрифт редактора",
-                FontTarget::Editor,
-                &s.editor.font_family,
-                cx,
-            ),
-            row(
-                "Размер шрифта",
-                None::<&str>,
-                stepper(
-                    "editor-size",
-                    format!("{}", s.editor.font_size),
-                    s.editor.font_size,
-                    1.0,
-                    FONT_SIZE_RANGE,
-                    &["editor", "font_size"],
-                    &theme,
-                ),
-                &theme,
-            ),
-            row(
-                "Межстрочный интервал",
-                None::<&str>,
-                stepper(
-                    "line-height",
-                    format!("{:.1}", s.editor.line_height),
-                    s.editor.line_height,
-                    0.1,
-                    LINE_HEIGHT_RANGE,
-                    &["editor", "line_height"],
-                    &theme,
-                ),
-                &theme,
-            ),
-            row(
-                "Ширина табуляции",
-                Some("Сколько пробелов вставляет Tab. Можно задать отдельно для языка."),
-                int_stepper("tab-size", tab as usize, &["editor", "tab_size"], &theme),
-                &theme,
-            ),
-        ]
-    }
-
-    fn render_languages(&self, s: &Settings, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let theme = theme(cx).clone();
-        let mut names: Vec<(String, Vec<String>, bool)> = LanguageRegistry::builtin()
-            .languages()
-            .map(|l| (l.name().to_owned(), l.config.path_suffixes.clone(), false))
-            .collect();
-        for language in crate::languages::registry(cx).languages() {
-            if language.dir.is_some() {
-                let entry = (
-                    language.name().to_owned(),
-                    language.config.path_suffixes.clone(),
-                    true,
-                );
-                names.push(entry);
-            }
-        }
-
-        let mut rows = vec![note(
-            "Расширения файлов, отключение языка и свой размер табуляции. \
-             Изменения применяются к файлам, открытым после них.",
-            &theme,
-        )];
-        for (name, mut suffixes, user) in names {
-            let language = s.language(&name);
-            suffixes.extend(language.path_suffixes.iter().cloned());
-            let suffixes = suffixes
-                .iter()
-                .map(|s| {
-                    if s.contains('.') || s.starts_with(char::is_uppercase) {
-                        s.clone()
-                    } else {
-                        format!(".{s}")
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("  ");
-            let enabled_path = ["languages", name.as_str(), "enabled"];
-            let tab_path = ["languages", name.as_str(), "tab_size"];
-            let tab = s.tab_size(Some(&name));
-            let title = if user {
-                format!("{name} (своё)")
-            } else {
-                name.clone()
-            };
-            rows.push(row(
-                title,
-                Some(suffixes),
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_4()
                     .child(
                         div()
+                            .w(px(12.))
+                            .text_size(px(9.))
+                            .when(!icons.is_empty(), |el| el.font_family(icons))
+                            .child(chevron(expanded, !icons.is_empty())),
+                    )
+                    .child(page.title)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        // clicking the open page folds it, any other page opens
+                        let toggle = this.page == ix && this.query(cx).is_empty();
+                        this.expanded[ix] = !toggle || !this.expanded[ix];
+                        this.go_to(ix, None, cx);
+                    })),
+            );
+            if expanded {
+                for (section_ix, section) in page.sections.iter().enumerate() {
+                    nav = nav.child(
+                        div()
+                            .id(ElementId::Name(format!("nav-{ix}-{section_ix}").into()))
+                            .h(px(26.))
+                            .pl(px(30.))
+                            .pr_2()
                             .flex()
                             .items_center()
-                            .gap_2()
+                            .rounded_md()
+                            .cursor_pointer()
                             .text_color(theme.text_muted)
-                            .child("Tab")
-                            .child(int_stepper(
-                                SharedString::from(format!("tab-{name}")),
-                                tab,
-                                &tab_path,
-                                &theme,
-                            )),
-                    )
-                    .child(toggle(
-                        SharedString::from(format!("enabled-{name}")),
-                        language.enabled,
-                        &enabled_path,
-                        &theme,
-                    )),
-                &theme,
-            ));
-        }
-        rows
-    }
-
-    fn render_extensions(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let theme = theme(cx).clone();
-        let dir = reicod_settings::extensions_dir();
-        let mut rows = vec![note(
-            "Свой язык — это папка с config.toml и, по желанию, highlights.scm. \
-             Грамматики пока берутся из встроенных (rust, toml, json, python, javascript, \
-             typescript, tsx), загрузка своих в WASM появится позже.",
-            &theme,
-        )];
-
-        if let Some(dir) = dir.clone() {
-            rows.push(row(
-                "Папка языков",
-                Some(dir.display().to_string()),
-                button("open-dir", "Открыть папку", &theme).on_click(move |_, _, cx| {
-                    let _ = std::fs::create_dir_all(&dir);
-                    cx.open_with_system(&dir);
-                }),
-                &theme,
-            ));
-        }
-
-        let registry = crate::languages::registry(cx);
-        let user: Vec<_> = registry.languages().filter(|l| l.dir.is_some()).collect();
-        if user.is_empty() {
-            rows.push(note("Своих языков пока нет.", &theme));
-        }
-        for language in user {
-            let dir = language.dir.clone().unwrap_or_default();
-            rows.push(row(
-                language.name().to_owned(),
-                Some(format!(
-                    "грамматика {} · {}",
-                    language.config.grammar,
-                    short(&dir)
-                )),
-                div(),
-                &theme,
-            ));
-        }
-        for error in settings::errors(cx) {
-            rows.push(
-                div()
-                    .text_color(theme.error)
-                    .child(error.clone())
-                    .into_any_element(),
-            );
-        }
-        rows.push(note(
-            "Пример config.toml:\nname = \"RON\"\ngrammar = \"rust\"\npath_suffixes = [\"ron\"]\nline_comment = \"// \"",
-            &theme,
-        ));
-        rows
-    }
-
-    fn render_ai(&self, s: &Settings, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let theme = theme(cx).clone();
-        let mut rows = vec![note(
-            "Подключённые модели и агенты. Ключи в файл не пишутся: укажи имя переменной \
-             окружения (api_key_env). Модель, адрес и команду пока меняют в settings.toml. \
-             Панель чата с агентом появится в 0.7.",
-            &theme,
-        )];
-
-        if s.ai.agents.is_empty() {
-            rows.push(note("Агентов пока нет — добавь ниже.", &theme));
-        }
-        let default =
-            s.ai.default_agent
-                .clone()
-                .or_else(|| s.ai.agents.first().map(|a| a.name.clone()));
-        for (ix, agent) in s.ai.agents.iter().enumerate() {
-            let mut details = vec![agent.provider.label().to_owned()];
-            details.extend(agent.model.clone());
-            details.extend(agent.endpoint.clone());
-            if let Some(command) = &agent.command {
-                details.push(
-                    std::iter::once(command.clone())
-                        .chain(agent.args.clone())
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                );
+                            .hover(|el| el.bg(theme.element_hover).text_color(theme.text))
+                            .child(section.title.clone())
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.go_to(ix, Some(section_ix), cx)
+                            })),
+                    );
+                }
             }
-            let (key_text, key_color) = match Settings::agent_key_status(agent) {
-                KeyStatus::NotNeeded => (None, theme.text_muted),
-                KeyStatus::Found => (
-                    Some(format!(
-                        "ключ из {}",
-                        agent.api_key_env.as_deref().unwrap_or_default()
-                    )),
-                    theme.text_accent,
-                ),
-                KeyStatus::Missing => (
-                    Some(format!(
-                        "переменная {} не задана",
-                        agent.api_key_env.as_deref().unwrap_or_default()
-                    )),
-                    theme.error,
-                ),
-            };
-            let is_default = default.as_deref() == Some(agent.name.as_str());
-            let name = agent.name.clone();
-
-            let controls = div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .when_some(key_text, |el, text| {
-                    el.child(div().text_xs().text_color(key_color).child(text))
-                })
-                .child(if is_default {
-                    div()
-                        .px_2()
-                        .text_xs()
-                        .text_color(theme.text_accent)
-                        .child("основной")
-                        .into_any_element()
-                } else {
-                    button(
-                        SharedString::from(format!("default-{ix}")),
-                        "Сделать основным",
-                        &theme,
-                    )
-                    .on_click(move |_, _, cx| {
-                        let name = name.clone();
-                        settings::update(cx, |f| f.set(&["ai", "default_agent"], name.as_str()))
-                    })
-                    .into_any_element()
-                })
-                .child(
-                    button(
-                        SharedString::from(format!("remove-{ix}")),
-                        "Удалить",
-                        &theme,
-                    )
-                    .on_click(move |_, _, cx| settings::update(cx, |f| f.remove_agent(ix))),
-                );
-            rows.push(row(
-                agent.name.clone(),
-                Some(details.join(" · ")),
-                controls,
-                &theme,
-            ));
         }
 
-        let mut add = div().flex().flex_wrap().gap_2();
-        for provider in Provider::ALL {
-            add = add.child(
-                button(
-                    SharedString::from(format!("add-{}", provider.key())),
-                    format!("+ {}", provider.label()),
-                    &theme,
-                )
-                .on_click(move |_, _, cx| {
-                    settings::update(cx, |f| f.push_agent(&provider.template()))
-                }),
-            );
-        }
-        rows.push(row("Добавить", None::<&str>, add, &theme));
-        rows.push(
-            link(
-                "ai-edit",
-                "Изменить модель, адрес или ключ в settings.toml",
-                &theme,
+        div()
+            .w(px(250.))
+            .flex_none()
+            .h_full()
+            .p_2()
+            .flex()
+            .flex_col()
+            .bg(theme.panel_background)
+            .border_r_1()
+            .border_color(theme.border)
+            .child(search)
+            .child(nav)
+            .child(
+                div()
+                    .pt_2()
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_xs()
+                    .text_color(theme.text_muted)
+                    .child(kbd("Ctrl+,", &theme))
+                    .child("открыть настройки"),
             )
-            .on_click(cx.listener(|this, _, _, cx| this.open_settings_file(cx)))
-            .into_any_element(),
-        );
-        rows
     }
 
-    fn font_row(
+    fn render_content(
         &self,
-        label: &'static str,
-        target: FontTarget,
-        current: &Option<String>,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let theme = theme(cx).clone();
-        let shown = current.clone().unwrap_or_else(|| {
-            let default = match target {
-                FontTarget::Ui => Theme::dark().ui_font_family,
-                FontTarget::Editor => Theme::dark().buffer_font_family,
-            };
-            format!("{default} (по умолчанию)")
-        });
-        let open = self.font_picker == Some(target);
-        let picker_button = button(
-            SharedString::from(format!("font-{label}")),
-            format!("{shown}  ▾"),
-            &theme,
-        )
-        .min_w(px(220.))
-        .when_some(current.clone(), |el, family| el.font_family(family))
-        .on_click(cx.listener(move |this, _, _, cx| {
-            this.font_picker = if this.font_picker == Some(target) {
-                None
-            } else {
-                Some(target)
-            };
-            cx.notify();
-        }));
-
-        let mut column =
-            div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(row(label, None::<&str>, picker_button, &theme));
-        if open {
-            column = column.child(self.render_font_list(target, current.clone(), cx));
-        }
-        column.into_any_element()
-    }
-
-    fn render_font_list(
-        &self,
-        target: FontTarget,
-        current: Option<String>,
+        pages: Vec<Page>,
+        query: &str,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = theme(cx).clone();
-        div()
-            .h(px(280.))
+        let header = div()
             .flex()
-            .flex_col()
-            .border_1()
-            .border_color(theme.border)
-            .rounded_md()
-            .bg(theme.panel_background)
+            .items_center()
+            .justify_between()
+            .pb_2()
             .child(
-                uniform_list(
-                    "fonts",
-                    self.fonts.len() + 1,
-                    cx.processor(move |this, range: Range<usize>, _, cx| {
-                        let theme = reicod_ui::theme(cx).clone();
-                        range
-                            .map(|ix| {
-                                // row 0 resets to the default font
-                                let family = ix.checked_sub(1).map(|i| this.fonts[i].clone());
-                                let selected = family.as_deref() == current.as_deref();
-                                div()
-                                    .id(ix)
-                                    .h(px(28.))
-                                    .px_3()
-                                    .flex()
-                                    .items_center()
-                                    .cursor_pointer()
-                                    .text_color(if selected {
-                                        theme.text_accent
-                                    } else {
-                                        theme.text
-                                    })
-                                    .hover(|el| el.bg(theme.element_hover))
-                                    .when_some(family.clone(), |el, f| el.font_family(f))
-                                    .child(family.clone().unwrap_or_else(|| "По умолчанию".into()))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.font_picker = None;
-                                        let path = target.path();
-                                        match &family {
-                                            Some(f) => settings::update(cx, |file| {
-                                                file.set(&path, f.as_ref())
-                                            }),
-                                            None => settings::update(cx, |file| file.remove(&path)),
-                                        }
-                                    }))
-                            })
-                            .collect::<Vec<_>>()
-                    }),
-                )
-                .flex_1()
-                .track_scroll(&self.fonts_scroll),
+                div()
+                    .px_2()
+                    .py_0p5()
+                    .rounded_sm()
+                    .bg(theme.element_selected)
+                    .text_color(theme.text_accent)
+                    .child("Пользователь"),
             )
+            .child(
+                button("edit-file", "Изменить в settings.toml", &theme)
+                    .on_click(cx.listener(|this, _, _, cx| this.open_settings_file(cx))),
+            );
+
+        let mut children = vec![header.into_any_element()];
+        if query.is_empty() {
+            let page = pages.into_iter().nth(self.page).expect("page index");
+            children.push(div().pt_4().text_xl().child(page.title).into_any_element());
+            for section in page.sections {
+                children.push(render_section(section.title, section.rows, &theme));
+            }
+        } else {
+            for page in pages {
+                for section in page.sections {
+                    let section_matches = section.title.to_lowercase().contains(query);
+                    let rows: Vec<Row> = section
+                        .rows
+                        .into_iter()
+                        .filter(|row| section_matches || row.matches(query))
+                        .collect();
+                    if !rows.is_empty() {
+                        let title = format!("{} › {}", page.title, section.title).into();
+                        children.push(render_section(title, rows, &theme));
+                    }
+                }
+            }
+            if children.len() == 1 {
+                children.push(
+                    div()
+                        .pt_8()
+                        .text_color(theme.text_muted)
+                        .child("Ничего не найдено")
+                        .into_any_element(),
+                );
+            }
+        }
+
+        div()
+            .id("settings-content")
+            .flex_1()
+            .h_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.content_scroll)
+            .px_10()
+            .py_6()
+            .child(div().max_w(px(780.)).flex().flex_col().children(children))
     }
 }
 
@@ -653,13 +879,10 @@ impl Render for SettingsWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx).clone();
         let s = settings::get(cx).clone();
-        let rows = match self.section {
-            Section::Appearance => self.render_appearance(&s, cx),
-            Section::Editor => self.render_editor(&s, cx),
-            Section::Languages => self.render_languages(&s, cx),
-            Section::Extensions => self.render_extensions(cx),
-            Section::Ai => self.render_ai(&s, cx),
-        };
+        let query = self.query(cx);
+        let pages = self.pages(&s, cx);
+        let nav = self.render_nav(&pages, !query.is_empty(), cx);
+        let content = self.render_content(pages, &query, cx);
 
         div()
             .track_focus(&self.focus_handle)
@@ -671,77 +894,63 @@ impl Render for SettingsWindow {
             .font_family(theme.ui_font_family.clone())
             .text_size(px(theme.ui_font_size))
             .child(self.render_title_bar(window, cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .child(self.render_sidebar(cx))
-                    .child(
-                        div()
-                            .id("settings-content")
-                            .flex_1()
-                            .h_full()
-                            .overflow_y_scroll()
-                            .px_8()
-                            .py_6()
-                            .child(
-                                div()
-                                    .max_w(px(720.))
-                                    .flex()
-                                    .flex_col()
-                                    .gap_3()
-                                    .child(div().text_xl().mb_2().child(self.section.title()))
-                                    .children(rows),
-                            ),
-                    ),
-            )
+            .child(div().flex_1().min_h_0().flex().child(nav).child(content))
     }
 }
 
-fn short(path: &Path) -> String {
-    path.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string())
-}
-
-fn row(
-    title: impl Into<SharedString>,
-    description: Option<impl Into<SharedString>>,
-    control: impl IntoElement,
-    theme: &Theme,
-) -> AnyElement {
-    div()
-        .min_h(px(48.))
-        .py_2()
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap_6()
+fn render_section(title: SharedString, rows: Vec<Row>, theme: &Theme) -> AnyElement {
+    let header = div()
+        .pb_2()
         .border_b_1()
         .border_color(theme.border)
-        .child(
+        .font_family(theme.buffer_font_family.clone())
+        .text_sm()
+        .text_color(theme.text_muted)
+        .child(title);
+    let mut section = div().pt_6().flex().flex_col().child(header);
+    for row in rows {
+        let text = div()
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .min_w_0()
+            .child(row.title)
+            .when_some(row.description, |el, d| {
+                el.child(div().text_sm().text_color(theme.text_muted).child(d))
+            });
+        section = section.child(
             div()
+                .min_h(px(60.))
+                .py_3()
                 .flex()
-                .flex_col()
-                .gap_0p5()
-                .min_w_0()
-                .child(title.into())
-                .when_some(description, |el, d| {
-                    el.child(div().text_xs().text_color(theme.text_muted).child(d.into()))
-                }),
-        )
-        .child(div().flex_none().child(control))
-        .into_any_element()
+                .items_center()
+                .justify_between()
+                .gap_8()
+                .border_b_1()
+                .border_color(theme.border)
+                .child(text)
+                .child(div().flex_none().child(row.control)),
+        );
+    }
+    section.into_any_element()
 }
 
-fn note(text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
+fn chevron(expanded: bool, icon_font: bool) -> &'static str {
+    match (icon_font, expanded) {
+        (true, true) => "\u{E70D}",
+        (true, false) => "\u{E76C}",
+        (false, true) => "⌄",
+        (false, false) => "›",
+    }
+}
+
+fn kbd(keys: &'static str, theme: &Theme) -> impl IntoElement {
     div()
-        .text_xs()
-        .text_color(theme.text_muted)
-        .whitespace_normal()
-        .child(text.into())
-        .into_any_element()
+        .px_1()
+        .rounded_sm()
+        .bg(theme.element_selected)
+        .font_family(theme.buffer_font_family.clone())
+        .child(keys)
 }
 
 fn button(
@@ -751,7 +960,7 @@ fn button(
 ) -> gpui::Stateful<gpui::Div> {
     div()
         .id(ElementId::Name(id.into()))
-        .h(px(28.))
+        .h(px(30.))
         .px_3()
         .flex()
         .items_center()
@@ -764,67 +973,76 @@ fn button(
         .child(label.into())
 }
 
-fn link(id: &'static str, label: &'static str, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+fn dropdown_button(
+    id: &'static str,
+    label: SharedString,
+    font: Option<SharedString>,
+    theme: &Theme,
+) -> gpui::Stateful<gpui::Div> {
+    let mut text = div().child(label);
+    if let Some(font) = font {
+        text = text.font_family(font);
+    }
+    button(id, "", theme)
+        .gap_3()
+        .child(text)
+        .child(div().text_xs().text_color(theme.text_muted).child("⌃⌄"))
+}
+
+fn popover(
+    id: &'static str,
+    theme: &Theme,
+    cx: &mut Context<SettingsWindow>,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(ElementId::Name(format!("{id}-popover").into()))
+        .occlude()
+        .min_w(px(200.))
+        .py_1()
+        .flex()
+        .flex_col()
+        .bg(theme.panel_background)
+        .border_1()
+        .border_color(theme.border)
+        .rounded_md()
+        .shadow_lg()
+        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+            this.open_dropdown = None;
+            cx.notify();
+        }))
+}
+
+fn option_row(
+    id: ElementId,
+    label: SharedString,
+    selected: bool,
+    theme: &Theme,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
-        .py_1()
+        .h(px(28.))
+        .mx_1()
         .px_3()
-        .text_xs()
-        .text_color(theme.text_accent)
+        .flex()
+        .items_center()
+        .rounded_sm()
         .cursor_pointer()
-        .hover(|el| el.underline())
+        .text_color(if selected {
+            theme.text_accent
+        } else {
+            theme.text
+        })
+        .hover(|el| el.bg(theme.element_hover))
         .child(label)
 }
 
-fn segmented(
+fn float_stepper(
     id: &'static str,
-    options: &[(&'static str, &'static str)],
-    current: &str,
-    on_select: impl Fn(&'static str, &mut App) + Clone + 'static,
-    theme: &Theme,
-) -> impl IntoElement {
-    let mut group = div()
-        .flex()
-        .p_0p5()
-        .gap_0p5()
-        .rounded_md()
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.panel_background);
-    for (label, value) in options.iter().copied() {
-        let selected = value == current;
-        let on_select = on_select.clone();
-        group = group.child(
-            div()
-                .id(ElementId::Name(format!("{id}-{value}").into()))
-                .h(px(26.))
-                .px_3()
-                .flex()
-                .items_center()
-                .rounded_sm()
-                .cursor_pointer()
-                .text_color(if selected {
-                    theme.text
-                } else {
-                    theme.text_muted
-                })
-                .when(selected, |el| el.bg(theme.element_selected))
-                .hover(|el| el.bg(theme.element_hover))
-                .child(label)
-                .on_click(move |_: &ClickEvent, _, cx| on_select(value, cx)),
-        );
-    }
-    group
-}
-
-fn stepper(
-    id: &'static str,
-    shown: String,
     value: f32,
     step: f32,
     (min, max): (f32, f32),
     path: &'static [&'static str],
-    theme: &Theme,
+    cx: &App,
 ) -> impl IntoElement {
     let set = move |delta: f32| {
         move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
@@ -832,20 +1050,19 @@ fn stepper(
             settings::update(cx, |f| f.set(path, next as f64));
         }
     };
-    let (dec, inc) = stepper_buttons(id, theme);
-    stepper_frame(theme)
+    let shown = if step < 1. {
+        format!("{value:.1}")
+    } else {
+        format!("{value}")
+    };
+    let (dec, inc) = stepper_buttons(id, theme(cx));
+    stepper_frame(theme(cx))
         .child(dec.on_click(set(-step)))
-        .child(div().w(px(36.)).flex().justify_center().child(shown))
+        .child(div().w(px(40.)).flex().justify_center().child(shown))
         .child(inc.on_click(set(step)))
 }
 
-fn int_stepper(
-    id: impl Into<SharedString>,
-    value: usize,
-    path: &[&str],
-    theme: &Theme,
-) -> impl IntoElement {
-    let id: SharedString = id.into();
+fn int_stepper(id: SharedString, value: usize, path: &[&str], cx: &App) -> impl IntoElement {
     let path: Vec<String> = path.iter().map(|s| s.to_string()).collect();
     let (min, max) = TAB_SIZE_RANGE;
     let set = move |next: usize| {
@@ -855,12 +1072,12 @@ fn int_stepper(
             settings::update(cx, |f| f.set(&keys, next.clamp(min, max) as i64));
         }
     };
-    let (dec, inc) = stepper_buttons(&id, theme);
-    stepper_frame(theme)
+    let (dec, inc) = stepper_buttons(&id, theme(cx));
+    stepper_frame(theme(cx))
         .child(dec.on_click(set(value.saturating_sub(1))))
         .child(
             div()
-                .w(px(36.))
+                .w(px(40.))
                 .flex()
                 .justify_center()
                 .child(value.to_string()),
@@ -870,6 +1087,7 @@ fn int_stepper(
 
 fn stepper_frame(theme: &Theme) -> gpui::Div {
     div()
+        .h(px(30.))
         .flex()
         .items_center()
         .rounded_md()
@@ -885,8 +1103,8 @@ fn stepper_buttons(
     let half = |suffix: &str, glyph: &'static str| {
         div()
             .id(ElementId::Name(format!("{id}-{suffix}").into()))
-            .w(px(28.))
-            .h(px(26.))
+            .w(px(30.))
+            .h_full()
             .flex()
             .items_center()
             .justify_center()
@@ -898,23 +1116,29 @@ fn stepper_buttons(
     (half("dec", "−"), half("inc", "+"))
 }
 
-fn toggle(id: impl Into<SharedString>, on: bool, path: &[&str], theme: &Theme) -> impl IntoElement {
-    let path: Vec<String> = path.iter().map(|s| s.to_string()).collect();
+fn toggle(id: SharedString, on: bool, path: Vec<String>, cx: &App) -> impl IntoElement {
+    let theme = theme(cx);
     div()
-        .id(ElementId::Name(id.into()))
-        .w(px(36.))
-        .h(px(20.))
-        .p(px(2.))
+        .id(ElementId::Name(id))
+        .w(px(40.))
+        .h(px(22.))
+        .p(px(3.))
         .flex()
         .when(on, |el| el.justify_end())
         .rounded_full()
         .cursor_pointer()
+        .border_1()
+        .border_color(theme.border)
         .bg(if on {
-            theme.text_accent
+            theme.text_accent.opacity(0.55)
         } else {
             theme.element_selected
         })
-        .child(div().size(px(16.)).rounded_full().bg(gpui::white()))
+        .child(div().size(px(14.)).rounded_full().bg(if on {
+            gpui::white()
+        } else {
+            theme.text_muted
+        }))
         .on_click(move |_, _, cx| {
             let keys: Vec<&str> = path.iter().map(String::as_str).collect();
             settings::update(cx, |f| f.set(&keys, !on));

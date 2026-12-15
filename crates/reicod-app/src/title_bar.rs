@@ -338,7 +338,7 @@ impl RenderOnce for Shortcut {
 }
 
 /// Segoe Fluent Icons ships with Windows 11 only; Windows 10 has MDL2 with the same codepoints.
-fn icon_font(cx: &App) -> &'static str {
+pub fn icon_font(cx: &App) -> &'static str {
     static FONT: OnceLock<&'static str> = OnceLock::new();
     FONT.get_or_init(|| {
         if !cfg!(windows) {
