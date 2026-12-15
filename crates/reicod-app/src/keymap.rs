@@ -1,11 +1,4 @@
-//! Горячие клавиши. Пока в коде; на этапе 6 переедут в пользовательский keymap.toml.
-//!
-//! Привязка = (сочетание, действие, контекст). Контекст ограничивает, где привязка
-//! работает: `Editor` — только когда фокус в редакторе, `FileTree` — в дереве файлов.
-//! Одно сочетание (например, `up`) делает разное в разных контекстах.
-//!
-//! `secondary-` — это Ctrl на Windows/Linux и Cmd на macOS; такие строки GPUI умеет
-//! разбирать только через `KeyBinding::load` (ему нужна информация о платформе).
+//! Default keybindings. `secondary` is Ctrl, or Cmd on macOS.
 
 use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate};
 use std::rc::Rc;
@@ -17,7 +10,6 @@ use crate::Quit;
 
 pub fn bind_keys(cx: &mut App) {
     let bindings: Vec<(&str, Box<dyn Action>, Option<&str>)> = vec![
-        // --- глобальные ---
         ("secondary-q", Box::new(Quit), None),
         ("secondary-o", Box::new(ws::OpenFolder), Some(WORKSPACE)),
         (
@@ -30,7 +22,6 @@ pub fn bind_keys(cx: &mut App) {
             Box::new(ws::ToggleTheme),
             Some(WORKSPACE),
         ),
-        // --- дерево файлов ---
         ("up", Box::new(tree::SelectPrev), Some(TREE)),
         ("down", Box::new(tree::SelectNext), Some(TREE)),
         ("left", Box::new(tree::CollapseOrParent), Some(TREE)),
@@ -39,7 +30,6 @@ pub fn bind_keys(cx: &mut App) {
         ("space", Box::new(tree::Confirm), Some(TREE)),
         ("escape", Box::new(ws::FocusEditor), Some(TREE)),
         ("f5", Box::new(ws::RefreshFileTree), Some(TREE)),
-        // --- редактор: курсор ---
         ("left", Box::new(editor::MoveLeft), Some(EDITOR)),
         ("right", Box::new(editor::MoveRight), Some(EDITOR)),
         ("up", Box::new(editor::MoveUp), Some(EDITOR)),
@@ -58,7 +48,6 @@ pub fn bind_keys(cx: &mut App) {
         ("shift-end", Box::new(editor::SelectLineEnd), Some(EDITOR)),
         ("pageup", Box::new(editor::PageUp), Some(EDITOR)),
         ("pagedown", Box::new(editor::PageDown), Some(EDITOR)),
-        // --- редактор: правка ---
         ("backspace", Box::new(editor::Backspace), Some(EDITOR)),
         ("shift-backspace", Box::new(editor::Backspace), Some(EDITOR)),
         ("delete", Box::new(editor::Delete), Some(EDITOR)),
@@ -75,7 +64,6 @@ pub fn bind_keys(cx: &mut App) {
     ];
     let mut bindings = bindings;
 
-    // Сочетания, которые отличаются между macOS и остальными системами.
     if cfg!(target_os = "macos") {
         bindings.extend([
             (

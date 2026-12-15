@@ -1,12 +1,3 @@
-//! Корневое представление окна: боковая панель + редактор + строка состояния.
-//!
-//! `Workspace` владеет дочерними entity (`Entity<FileTreePanel>`, `Entity<EditorView>`)
-//! и связывает их подписками. В GPUI entity — это «умный указатель» на состояние,
-//! которое хранится внутри `App`. Сам `Entity<T>` дешёво клонируется (как `Rc`),
-//! а доступ к данным идёт через `entity.read(cx)` / `entity.update(cx, ...)` —
-//! так GPUI гарантирует, что никто не держит две изменяемые ссылки одновременно,
-//! без `RefCell` в пользовательском коде.
-
 use std::path::{Path, PathBuf};
 
 use gpui::{
@@ -18,7 +9,7 @@ use reicod_ui::{theme, Theme};
 
 use crate::editor_view::{EditorEvent, EditorView};
 use crate::file_tree_panel::{FileTreeEvent, FileTreePanel};
-use crate::title_bar::render_title_bar;
+use crate::title_bar::{self, TitleBar};
 
 actions!(
     workspace,
@@ -35,39 +26,42 @@ pub const KEY_CONTEXT: &str = "Workspace";
 
 pub struct Workspace {
     focus_handle: FocusHandle,
+    title_bar: Entity<TitleBar>,
     file_tree: Entity<FileTreePanel>,
     editor: Option<Entity<EditorView>>,
-    /// Сообщение в строке состояния (ошибка открытия/сохранения и т.п.).
+    /// Shown in the status bar (save errors etc.).
     message: Option<SharedString>,
-    /// Подписки живут, пока живёт значение `Subscription`; при drop — отписка (RAII).
     _subscriptions: Vec<Subscription>,
     editor_subscriptions: Vec<Subscription>,
 }
 
 impl Workspace {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let title_bar = cx.new(|_| TitleBar::new());
         let file_tree = cx.new(FileTreePanel::new);
-        let subscription =
+
+        let subscriptions = vec![
             cx.subscribe_in(
                 &file_tree,
                 window,
                 |this, _, event, window, cx| match event {
                     FileTreeEvent::OpenFile(path) => this.open_file(path.clone(), window, cx),
                 },
-            );
+            ),
+            // the branch may change outside of ReiCod, re-read it when the window gets focus
+            cx.observe_window_activation(window, |this, window, cx| {
+                if window.is_window_active() {
+                    this.update_title_bar(cx);
+                }
+            }),
+        ];
 
-        // Не даём закрыть окно с несохранёнными изменениями без вопроса.
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             let Some(this) = this.upgrade() else {
                 return true;
             };
-            let dirty = this
-                .read(cx)
-                .editor
-                .as_ref()
-                .is_some_and(|e| e.read(cx).is_dirty());
-            if !dirty {
+            if !this.read(cx).has_unsaved_changes(cx) {
                 return true;
             }
             this.update(cx, |this, cx| {
@@ -78,43 +72,41 @@ impl Workspace {
 
         Self {
             focus_handle: cx.focus_handle(),
+            title_bar,
             file_tree,
             editor: None,
             message: None,
-            _subscriptions: vec![subscription],
+            _subscriptions: subscriptions,
             editor_subscriptions: Vec::new(),
         }
     }
 
     pub fn open_folder_path(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) {
-        let result = self
+        match self
             .file_tree
-            .update(cx, |tree, cx| tree.open_root(root, cx));
-        match result {
+            .update(cx, |tree, cx| tree.open_root(root, cx))
+        {
             Ok(()) => {
                 self.message = None;
-                self.update_title(window, cx);
                 self.file_tree.focus_handle(cx).focus(window, cx);
             }
             Err(err) => {
                 self.message = Some(format!("Не удалось открыть {}: {err}", root.display()).into())
             }
         }
+        self.update_title_bar(cx);
+        self.update_window_title(window, cx);
         cx.notify();
     }
 
-    /// Открыть файл. Если в текущем есть несохранённые правки — спросим.
     pub fn open_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        if self
+        let already_open = self
             .editor
             .as_ref()
-            .is_some_and(|e| e.read(cx).path().as_deref() == Some(&path))
-        {
+            .is_some_and(|e| e.read(cx).path().as_deref() == Some(&path));
+        if already_open {
             self.focus_editor(&FocusEditor, window, cx);
-            return;
-        }
-        let dirty = self.editor.as_ref().is_some_and(|e| e.read(cx).is_dirty());
-        if dirty {
+        } else if self.has_unsaved_changes(cx) {
             self.confirm_discard(window, cx, move |this, window, cx| {
                 this.open_file_now(path, window, cx)
             });
@@ -124,38 +116,42 @@ impl Workspace {
     }
 
     fn open_file_now(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        match Buffer::open(&path) {
-            Ok(buffer) => {
-                let editor = cx.new(|cx| EditorView::new(buffer, cx));
-                // Перерисовываем строку состояния, когда меняется редактор (курсор, «грязность»).
-                let observe = cx.observe_in(&editor, window, |this, _, window, cx| {
-                    this.update_title(window, cx);
-                    cx.notify();
-                });
-                let events = cx.subscribe(&editor, |this, _, event: &EditorEvent, cx| {
-                    this.message = match event {
-                        EditorEvent::Saved(path) => {
-                            Some(format!("Сохранено: {}", path.display()).into())
-                        }
-                        EditorEvent::SaveFailed(err) => {
-                            Some(format!("Ошибка сохранения: {err}").into())
-                        }
-                    };
-                    cx.notify();
-                });
-                self.editor_subscriptions = vec![observe, events];
-                editor.focus_handle(cx).focus(window, cx);
-                self.editor = Some(editor);
-                self.message = None;
-                self.file_tree.update(cx, |tree, cx| tree.reveal(&path, cx));
+        let buffer = match Buffer::open(&path) {
+            Ok(buffer) => buffer,
+            Err(err) => {
+                self.message = Some(format!("{}: {err}", path.display()).into());
+                cx.notify();
+                return;
             }
-            Err(err) => self.message = Some(format!("{}: {err}", path.display()).into()),
-        }
-        self.update_title(window, cx);
+        };
+
+        let editor = cx.new(|cx| EditorView::new(buffer, cx));
+        self.editor_subscriptions = vec![
+            cx.observe_in(&editor, window, |this, _, window, cx| {
+                this.update_window_title(window, cx);
+                cx.notify();
+            }),
+            cx.subscribe(&editor, |this, _, event: &EditorEvent, cx| {
+                this.message = Some(match event {
+                    EditorEvent::Saved(path) => format!("Сохранено: {}", path.display()).into(),
+                    EditorEvent::SaveFailed(err) => format!("Ошибка сохранения: {err}").into(),
+                });
+                cx.notify();
+            }),
+        ];
+        editor.focus_handle(cx).focus(window, cx);
+        self.editor = Some(editor);
+        self.message = None;
+        self.file_tree.update(cx, |tree, cx| tree.reveal(&path, cx));
+        self.update_window_title(window, cx);
         cx.notify();
     }
 
-    /// Диалог «Сохранить изменения?». `then` вызывается, если пользователь не нажал «Отмена».
+    fn has_unsaved_changes(&self, cx: &App) -> bool {
+        self.editor.as_ref().is_some_and(|e| e.read(cx).is_dirty())
+    }
+
+    /// Asks "save changes?" and runs `then` unless the user cancels.
     fn confirm_discard(
         &mut self,
         window: &mut Window,
@@ -177,14 +173,12 @@ impl Workspace {
             &["Сохранить", "Не сохранять", "Отмена"],
             cx,
         );
-        // Ответ придёт асинхронно: ждём его в задаче, привязанной к окну.
         cx.spawn_in(window, async move |this, cx| {
             let Ok(choice) = answer.await else { return };
             let _ = this.update_in(cx, |this, window, cx| {
                 match choice {
                     0 => {
-                        let saved = editor.update(cx, |e, _| e.save_now());
-                        if let Err(err) = saved {
+                        if let Err(err) = editor.update(cx, |e, _| e.save_now()) {
                             this.message = Some(format!("Ошибка сохранения: {err}").into());
                             cx.notify();
                             return;
@@ -199,36 +193,39 @@ impl Workspace {
         .detach();
     }
 
-    /// Заголовок: «файл ● — проект — ReiCod». Показываем в своём заголовке окна
-    /// и передаём системе (его видно на панели задач и в Alt+Tab).
-    fn title(&self, cx: &App) -> String {
-        let mut title = String::new();
+    fn update_title_bar(&self, cx: &mut Context<Self>) {
+        let tree = self.file_tree.read(cx);
+        let project = tree.root_name();
+        let branch = tree
+            .root_path()
+            .and_then(|root| reicod_workspace::git::current_branch(&root))
+            .map(SharedString::from);
+        self.title_bar
+            .update(cx, |bar, cx| bar.set_project(project, branch, cx));
+    }
+
+    /// The OS window title (taskbar, Alt+Tab): "file ● — project — ReiCod".
+    fn update_window_title(&self, window: &mut Window, cx: &App) {
+        let mut parts = Vec::new();
         if let Some(editor) = &self.editor {
             let editor = editor.read(cx);
             if let Some(name) = editor
                 .path()
                 .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
             {
-                title.push_str(&name);
-                if editor.is_dirty() {
-                    title.push_str(" ●");
-                }
-                title.push_str(" — ");
+                parts.push(if editor.is_dirty() {
+                    format!("{name} ●")
+                } else {
+                    name
+                });
             }
         }
         if let Some(root) = self.file_tree.read(cx).root_name() {
-            title.push_str(&root);
-            title.push_str(" — ");
+            parts.push(root.to_string());
         }
-        title.push_str("ReiCod");
-        title
+        parts.push("ReiCod".into());
+        window.set_window_title(&parts.join(" — "));
     }
-
-    fn update_title(&self, window: &mut Window, cx: &App) {
-        window.set_window_title(&self.title(cx));
-    }
-
-    // --- действия ---
 
     fn open_folder(&mut self, _: &OpenFolder, window: &mut Window, cx: &mut Context<Self>) {
         let paths = cx.prompt_for_paths(PathPromptOptions {
@@ -241,12 +238,11 @@ impl Workspace {
             let Ok(Ok(Some(paths))) = paths.await else {
                 return;
             };
-            let Some(path) = paths.into_iter().next() else {
-                return;
-            };
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.open_folder_path(&path, window, cx)
-            });
+            if let Some(path) = paths.into_iter().next() {
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.open_folder_path(&path, window, cx)
+                });
+            }
         })
         .detach();
     }
@@ -267,9 +263,12 @@ impl Workspace {
 
     fn refresh_file_tree(&mut self, _: &RefreshFileTree, _: &mut Window, cx: &mut Context<Self>) {
         self.file_tree.update(cx, |tree, cx| tree.refresh(cx));
+        self.update_title_bar(cx);
     }
 
-    // --- отрисовка ---
+    fn close_menu(&mut self, _: &title_bar::CloseMenu, _: &mut Window, cx: &mut Context<Self>) {
+        self.title_bar.update(cx, |bar, cx| bar.close_menu(cx));
+    }
 
     fn render_status_bar(&self, cx: &App) -> impl IntoElement {
         let theme = theme(cx);
@@ -280,30 +279,27 @@ impl Workspace {
             let editor = editor.read(cx);
             let state = editor.state();
             if let Some(path) = editor.path() {
-                let shown = self
-                    .file_tree
-                    .read(cx)
-                    .root_path()
+                let root = self.file_tree.read(cx).root_path();
+                let relative = root
                     .and_then(|root| path.strip_prefix(root).ok().map(Path::to_path_buf))
                     .unwrap_or(path);
-                left = left.child(shown.display().to_string());
+                left = left.child(relative.display().to_string());
             }
             if editor.is_dirty() {
                 left = left.child(div().text_color(theme.text_accent).child("● изменён"));
             }
+
             let (line, col) = state.cursor_point();
-            let sel = state.selection().range().len();
-            let mut pos = format!("Стр {}, Кол {}", line + 1, col + 1);
-            if sel > 0 {
-                pos.push_str(&format!(" (выделено {sel})"));
+            let selected = state.selection().range().len();
+            let mut position = format!("Стр {}, Кол {}", line + 1, col + 1);
+            if selected > 0 {
+                position.push_str(&format!(" (выделено {selected})"));
             }
-            right = right
-                .child(pos)
-                .child(match state.buffer().line_ending() {
-                    LineEnding::Lf => "LF",
-                    LineEnding::CrLf => "CRLF",
-                })
-                .child("UTF-8");
+            let line_ending = match state.buffer().line_ending() {
+                LineEnding::Lf => "LF",
+                LineEnding::CrLf => "CRLF",
+            };
+            right = right.child(position).child(line_ending).child("UTF-8");
         }
         if let Some(message) = &self.message {
             left = left.child(div().text_color(theme.text_accent).child(message.clone()));
@@ -325,7 +321,7 @@ impl Workspace {
             .child(right)
     }
 
-    fn render_empty_editor(&self, cx: &App) -> impl IntoElement {
+    fn render_welcome(&self, cx: &App) -> impl IntoElement {
         let theme = theme(cx);
         let hint = |keys: &'static str, what: &'static str| {
             div()
@@ -350,9 +346,9 @@ impl Workspace {
             .bg(theme.editor_background)
             .child(
                 div()
+                    .mb_4()
                     .text_2xl()
                     .text_color(theme.text_muted)
-                    .mb_4()
                     .child("ReiCod"),
             )
             .child(hint("Ctrl+O", "Открыть папку"))
@@ -369,12 +365,11 @@ impl Focusable for Workspace {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx).clone();
-        let title = self.title(cx);
         let editor_area = match &self.editor {
             Some(editor) => div().size_full().child(editor.clone()),
-            None => div().size_full().child(self.render_empty_editor(cx)),
+            None => div().size_full().child(self.render_welcome(cx)),
         };
 
         div()
@@ -385,6 +380,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::focus_file_tree))
             .on_action(cx.listener(Self::focus_editor))
             .on_action(cx.listener(Self::refresh_file_tree))
+            .on_action(cx.listener(Self::close_menu))
             .size_full()
             .flex()
             .flex_col()
@@ -392,7 +388,7 @@ impl Render for Workspace {
             .text_color(theme.text)
             .font_family(theme.ui_font_family.clone())
             .text_size(px(theme.ui_font_size))
-            .child(render_title_bar(title.into(), window, cx))
+            .child(self.title_bar.clone())
             .child(
                 div()
                     .flex_1()
