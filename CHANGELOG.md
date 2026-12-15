@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### Добавлено
+- Подсветка синтаксиса на tree-sitter: Rust, TOML, JSON, Python, JavaScript,
+  TypeScript, TSX. Язык определяется по расширению и виден в строке состояния.
+- Языки описываются в `languages/<имя>/config.toml`, подсветку можно заменить
+  своим `highlights.scm`.
+
 ## [0.1.1] — 2026-12-15
 
 ### Добавлено

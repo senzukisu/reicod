@@ -1,0 +1,4 @@
+name = "TSX"
+grammar = "tsx"
+path_suffixes = ["tsx"]
+line_comment = "// "

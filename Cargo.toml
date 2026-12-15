@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/reicod-app",
     "crates/reicod-editor",
+    "crates/reicod-syntax",
     "crates/reicod-ui",
     "crates/reicod-workspace",
 ]
@@ -17,6 +18,7 @@ publish = false
 
 [workspace.dependencies]
 reicod-editor = { path = "crates/reicod-editor" }
+reicod-syntax = { path = "crates/reicod-syntax" }
 reicod-ui = { path = "crates/reicod-ui" }
 reicod-workspace = { path = "crates/reicod-workspace" }
 
@@ -29,6 +31,16 @@ unicode-segmentation = "1.12"
 ignore = "0.4"
 thiserror = "2"
 anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+toml = "1.2"
+
+tree-sitter = "0.27.3"
+tree-sitter-rust = "0.24.2"
+tree-sitter-toml-ng = "0.7.0"
+tree-sitter-json = "0.24.8"
+tree-sitter-python = "0.25.0"
+tree-sitter-javascript = "0.25.0"
+tree-sitter-typescript = "0.23.2"
 log = "0.4"
 env_logger = "0.11"
 

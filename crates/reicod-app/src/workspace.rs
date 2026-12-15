@@ -300,6 +300,7 @@ impl Workspace {
                 LineEnding::CrLf => "CRLF",
             };
             right = right.child(position).child(line_ending).child("UTF-8");
+            right = right.child(editor.language_name().unwrap_or("Текст").to_owned());
         }
         if let Some(message) = &self.message {
             left = left.child(div().text_color(theme.text_accent).child(message.clone()));

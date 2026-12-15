@@ -1,0 +1,4 @@
+name = "TOML"
+grammar = "toml"
+path_suffixes = ["toml", "Cargo.lock"]
+line_comment = "# "

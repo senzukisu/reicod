@@ -1,0 +1,4 @@
+name = "Python"
+grammar = "python"
+path_suffixes = ["py", "pyi", "pyw"]
+line_comment = "# "

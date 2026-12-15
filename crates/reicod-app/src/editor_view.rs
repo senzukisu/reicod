@@ -14,6 +14,7 @@ use gpui::{
     TextRun, UTF16Selection, UnderlineStyle, Window,
 };
 use reicod_editor::{Buffer, EditorState};
+use reicod_syntax::Syntax;
 use reicod_ui::theme;
 
 actions!(
@@ -74,6 +75,7 @@ pub struct EditorView {
     autoscroll: bool,
     selecting: bool,
     layout: Option<LayoutSnapshot>,
+    syntax: Option<Syntax>,
 }
 
 /// Last frame's layout, used for mouse hit-testing and IME candidate placement.
@@ -89,7 +91,16 @@ struct LayoutSnapshot {
 
 impl EditorView {
     pub fn new(buffer: Buffer, cx: &mut Context<Self>) -> Self {
+        let language = buffer
+            .path()
+            .and_then(|path| crate::languages::registry(cx).for_path(path));
+        let syntax = language.and_then(|language| {
+            Syntax::new(language, &buffer)
+                .inspect_err(|err| log::error!("{err}"))
+                .ok()
+        });
         Self {
+            syntax,
             focus_handle: cx.focus_handle(),
             state: EditorState::new(buffer),
             scroll: Point::default(),
@@ -105,6 +116,10 @@ impl EditorView {
 
     pub fn path(&self) -> Option<PathBuf> {
         self.state.buffer().path().map(|p| p.to_path_buf())
+    }
+
+    pub fn language_name(&self) -> Option<&str> {
+        self.syntax.as_ref().map(|s| s.language().name())
     }
 
     pub fn is_dirty(&self) -> bool {
@@ -442,6 +457,9 @@ impl Focusable for EditorView {
 
 impl Render for EditorView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(syntax) = &mut self.syntax {
+            syntax.sync(self.state.buffer());
+        }
         let theme = theme(cx);
         gpui::div()
             .id("editor")
@@ -604,6 +622,15 @@ impl Element for EditorElement {
         let selection = state.selection().range();
         let marked = state.marked_range();
 
+        let rope = buffer.rope();
+        let visible_bytes = rope.line_to_byte(first_line)..rope.line_to_byte(last_line);
+        let highlights = editor
+            .syntax
+            .as_ref()
+            .map(|s| s.highlights(rope, visible_bytes))
+            .unwrap_or_default();
+        let mut next_highlight = 0;
+
         let mut lines = Vec::with_capacity(last_line - first_line);
         let mut line_numbers = Vec::with_capacity(last_line - first_line);
         let mut selections = Vec::new();
@@ -619,26 +646,36 @@ impl Element for EditorElement {
                 .map(|c| if c == '\t' { ' ' } else { c })
                 .collect();
 
-            // underline IME composition
-            let mut runs = Vec::new();
-            match &marked {
-                Some(m) if m.start < line_start + line_len && m.end > line_start => {
-                    let ms = char_to_byte(&text, m.start.saturating_sub(line_start));
-                    let me = char_to_byte(&text, (m.end - line_start).min(line_len));
-                    runs.push(run(ms, theme.text));
-                    runs.push(TextRun {
-                        underline: Some(UnderlineStyle {
-                            thickness: px(1.),
-                            color: Some(theme.text),
-                            wavy: false,
-                        }),
-                        ..run(me - ms, theme.text)
-                    });
-                    runs.push(run(text.len() - me, theme.text));
-                    runs.retain(|r| r.len > 0);
-                }
-                _ => runs.push(run(text.len(), theme.text)),
+            // highlights are sorted; a multi-line one (block comment) stays for the next lines
+            let line_byte = rope.line_to_byte(line);
+            let line_end = line_byte + text.len();
+            while highlights
+                .get(next_highlight)
+                .is_some_and(|h| h.range.end <= line_byte)
+            {
+                next_highlight += 1;
             }
+            let colors: Vec<_> = highlights[next_highlight..]
+                .iter()
+                .take_while(|h| h.range.start < line_end)
+                .filter(|h| h.range.end > line_byte)
+                .filter_map(|h| {
+                    let color = theme.syntax_color(h.id.name())?;
+                    Some((
+                        h.range.start.max(line_byte) - line_byte
+                            ..h.range.end.min(line_end) - line_byte,
+                        color,
+                    ))
+                })
+                .collect();
+            let underline = marked
+                .as_ref()
+                .filter(|m| m.start < line_start + line_len && m.end > line_start)
+                .map(|m| {
+                    char_to_byte(&text, m.start.saturating_sub(line_start))
+                        ..char_to_byte(&text, (m.end - line_start).min(line_len))
+                });
+            let runs = text_runs(text.len(), &colors, underline, theme.text, &run);
             let shaped = text_system.shape_line(text.clone().into(), font_size, &runs, None);
 
             let y = text_bounds.top() + line_height * line as f32 - scroll.y;
@@ -843,4 +880,51 @@ fn utf16_to_char_in(text: &str, utf16: usize) -> usize {
         units += c.len_utf16();
     }
     text.chars().count()
+}
+
+/// Splits a line into runs: syntax colors (sorted, non-overlapping) plus an IME underline.
+fn text_runs(
+    len: usize,
+    colors: &[(Range<usize>, Hsla)],
+    underline: Option<Range<usize>>,
+    default: Hsla,
+    run: &impl Fn(usize, Hsla) -> TextRun,
+) -> Vec<TextRun> {
+    let mut bounds = vec![0, len];
+    for (range, _) in colors {
+        bounds.extend([range.start, range.end]);
+    }
+    if let Some(u) = &underline {
+        bounds.extend([u.start, u.end]);
+    }
+    bounds.sort_unstable();
+    bounds.dedup();
+
+    let mut runs = Vec::new();
+    for pair in bounds.windows(2) {
+        let (start, end) = (pair[0], pair[1]);
+        if start >= end || end > len {
+            continue;
+        }
+        let color = colors
+            .iter()
+            .find(|(r, _)| r.start <= start && end <= r.end)
+            .map_or(default, |(_, c)| *c);
+        let mut text_run = run(end - start, color);
+        if underline
+            .as_ref()
+            .is_some_and(|u| u.start <= start && end <= u.end)
+        {
+            text_run.underline = Some(UnderlineStyle {
+                thickness: px(1.),
+                color: Some(color),
+                wavy: false,
+            });
+        }
+        runs.push(text_run);
+    }
+    if runs.is_empty() {
+        runs.push(run(0, default));
+    }
+    runs
 }

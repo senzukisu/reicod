@@ -4,6 +4,7 @@
 mod editor_view;
 mod file_tree_panel;
 mod keymap;
+mod languages;
 mod title_bar;
 mod workspace;
 
@@ -32,6 +33,7 @@ fn main() {
 
     gpui_platform::application().run(move |cx: &mut App| {
         Theme::init(cx);
+        languages::init(cx);
         keymap::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
 

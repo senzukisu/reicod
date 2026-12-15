@@ -27,6 +27,9 @@ pub struct Theme {
     pub line_number: Hsla,
     pub line_number_active: Hsla,
 
+    /// Highlight name -> color, see `reicod_syntax::HIGHLIGHT_NAMES`.
+    pub syntax: Vec<(&'static str, Hsla)>,
+
     pub ui_font_family: SharedString,
     pub ui_font_size: f32,
     pub buffer_font_family: SharedString,
@@ -84,6 +87,29 @@ impl Theme {
             active_line: c(0x22252d),
             line_number: c(0x4e5463),
             line_number_active: c(0xa9afbc),
+            syntax: vec![
+                ("attribute", c(0x74ade8)),
+                ("boolean", c(0xd19a66)),
+                ("comment", c(0x6b727f)),
+                ("constant", c(0xd19a66)),
+                ("constructor", c(0x6eb4bf)),
+                ("escape", c(0x56b6c2)),
+                ("function", c(0x73ade9)),
+                ("function.macro", c(0x6eb4bf)),
+                ("keyword", c(0xb477cf)),
+                ("label", c(0x74ade8)),
+                ("module", c(0xdcdfe4)),
+                ("number", c(0xd19a66)),
+                ("operator", c(0x6eb4bf)),
+                ("property", c(0xd07277)),
+                ("punctuation", c(0xacb2be)),
+                ("string", c(0xa1c181)),
+                ("string.special", c(0xd19a66)),
+                ("tag", c(0xd07277)),
+                ("type", c(0x6eb4bf)),
+                ("variable.builtin", c(0xd07277)),
+                ("variable.parameter", c(0xdcdfe4)),
+            ],
             ui_font_family: default_ui_font().into(),
             ui_font_size: 13.0,
             buffer_font_family: default_buffer_font().into(),
@@ -115,11 +141,42 @@ impl Theme {
             active_line: c(0xf0f0f2),
             line_number: c(0xb0b5bd),
             line_number_active: c(0x57606a),
+            syntax: vec![
+                ("attribute", c(0x0550ae)),
+                ("boolean", c(0x0550ae)),
+                ("comment", c(0x6e7781)),
+                ("constant", c(0x0550ae)),
+                ("constructor", c(0x953800)),
+                ("escape", c(0x0a3069)),
+                ("function", c(0x8250df)),
+                ("function.macro", c(0x0550ae)),
+                ("keyword", c(0xcf222e)),
+                ("label", c(0x0550ae)),
+                ("number", c(0x0550ae)),
+                ("operator", c(0xcf222e)),
+                ("property", c(0x0550ae)),
+                ("punctuation", c(0x57606a)),
+                ("string", c(0x0a3069)),
+                ("string.special", c(0x0550ae)),
+                ("tag", c(0x116329)),
+                ("type", c(0x953800)),
+                ("variable.builtin", c(0x0550ae)),
+            ],
             ui_font_family: default_ui_font().into(),
             ui_font_size: 13.0,
             buffer_font_family: default_buffer_font().into(),
             buffer_font_size: 14.0,
             buffer_line_height: 1.5,
+        }
+    }
+
+    /// Color for a highlight name, falling back to its parent (`function.method` -> `function`).
+    pub fn syntax_color(&self, mut name: &str) -> Option<Hsla> {
+        loop {
+            if let Some((_, color)) = self.syntax.iter().find(|(n, _)| *n == name) {
+                return Some(*color);
+            }
+            name = &name[..name.rfind('.')?];
         }
     }
 

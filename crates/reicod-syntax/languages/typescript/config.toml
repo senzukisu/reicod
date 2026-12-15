@@ -1,0 +1,4 @@
+name = "TypeScript"
+grammar = "typescript"
+path_suffixes = ["ts", "mts", "cts"]
+line_comment = "// "
