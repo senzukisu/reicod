@@ -1,0 +1,23 @@
+[package]
+name = "reicod-app"
+description = "ReiCod — редактор кода и заметок"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "reicod"
+path = "src/main.rs"
+
+[dependencies]
+reicod-editor.workspace = true
+reicod-ui.workspace = true
+reicod-workspace.workspace = true
+
+gpui.workspace = true
+gpui_platform.workspace = true
+unicode-segmentation.workspace = true
+anyhow.workspace = true
+log.workspace = true
+env_logger.workspace = true

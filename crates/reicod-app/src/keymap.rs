@@ -1,0 +1,177 @@
+//! Горячие клавиши. Пока в коде; на этапе 6 переедут в пользовательский keymap.toml.
+//!
+//! Привязка = (сочетание, действие, контекст). Контекст ограничивает, где привязка
+//! работает: `Editor` — только когда фокус в редакторе, `FileTree` — в дереве файлов.
+//! Одно сочетание (например, `up`) делает разное в разных контекстах.
+//!
+//! `secondary-` — это Ctrl на Windows/Linux и Cmd на macOS; такие строки GPUI умеет
+//! разбирать только через `KeyBinding::load` (ему нужна информация о платформе).
+
+use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate};
+use std::rc::Rc;
+
+use crate::editor_view::{self as editor, KEY_CONTEXT as EDITOR};
+use crate::file_tree_panel::{self as tree, KEY_CONTEXT as TREE};
+use crate::workspace::{self as ws, KEY_CONTEXT as WORKSPACE};
+use crate::Quit;
+
+pub fn bind_keys(cx: &mut App) {
+    let bindings: Vec<(&str, Box<dyn Action>, Option<&str>)> = vec![
+        // --- глобальные ---
+        ("secondary-q", Box::new(Quit), None),
+        ("secondary-o", Box::new(ws::OpenFolder), Some(WORKSPACE)),
+        (
+            "secondary-shift-e",
+            Box::new(ws::FocusFileTree),
+            Some(WORKSPACE),
+        ),
+        (
+            "secondary-k secondary-t",
+            Box::new(ws::ToggleTheme),
+            Some(WORKSPACE),
+        ),
+        // --- дерево файлов ---
+        ("up", Box::new(tree::SelectPrev), Some(TREE)),
+        ("down", Box::new(tree::SelectNext), Some(TREE)),
+        ("left", Box::new(tree::CollapseOrParent), Some(TREE)),
+        ("right", Box::new(tree::ExpandOrChild), Some(TREE)),
+        ("enter", Box::new(tree::Confirm), Some(TREE)),
+        ("space", Box::new(tree::Confirm), Some(TREE)),
+        ("escape", Box::new(ws::FocusEditor), Some(TREE)),
+        ("f5", Box::new(ws::RefreshFileTree), Some(TREE)),
+        // --- редактор: курсор ---
+        ("left", Box::new(editor::MoveLeft), Some(EDITOR)),
+        ("right", Box::new(editor::MoveRight), Some(EDITOR)),
+        ("up", Box::new(editor::MoveUp), Some(EDITOR)),
+        ("down", Box::new(editor::MoveDown), Some(EDITOR)),
+        ("shift-left", Box::new(editor::SelectLeft), Some(EDITOR)),
+        ("shift-right", Box::new(editor::SelectRight), Some(EDITOR)),
+        ("shift-up", Box::new(editor::SelectUp), Some(EDITOR)),
+        ("shift-down", Box::new(editor::SelectDown), Some(EDITOR)),
+        ("home", Box::new(editor::MoveLineStart), Some(EDITOR)),
+        ("end", Box::new(editor::MoveLineEnd), Some(EDITOR)),
+        (
+            "shift-home",
+            Box::new(editor::SelectLineStart),
+            Some(EDITOR),
+        ),
+        ("shift-end", Box::new(editor::SelectLineEnd), Some(EDITOR)),
+        ("pageup", Box::new(editor::PageUp), Some(EDITOR)),
+        ("pagedown", Box::new(editor::PageDown), Some(EDITOR)),
+        // --- редактор: правка ---
+        ("backspace", Box::new(editor::Backspace), Some(EDITOR)),
+        ("shift-backspace", Box::new(editor::Backspace), Some(EDITOR)),
+        ("delete", Box::new(editor::Delete), Some(EDITOR)),
+        ("enter", Box::new(editor::Newline), Some(EDITOR)),
+        ("shift-enter", Box::new(editor::Newline), Some(EDITOR)),
+        ("tab", Box::new(editor::Tab), Some(EDITOR)),
+        ("secondary-a", Box::new(editor::SelectAll), Some(EDITOR)),
+        ("secondary-c", Box::new(editor::Copy), Some(EDITOR)),
+        ("secondary-x", Box::new(editor::Cut), Some(EDITOR)),
+        ("secondary-v", Box::new(editor::Paste), Some(EDITOR)),
+        ("secondary-z", Box::new(editor::Undo), Some(EDITOR)),
+        ("secondary-shift-z", Box::new(editor::Redo), Some(EDITOR)),
+        ("secondary-s", Box::new(editor::Save), Some(EDITOR)),
+    ];
+    let mut bindings = bindings;
+
+    // Сочетания, которые отличаются между macOS и остальными системами.
+    if cfg!(target_os = "macos") {
+        bindings.extend([
+            (
+                "alt-left",
+                Box::new(editor::MoveWordLeft) as Box<dyn Action>,
+                Some(EDITOR),
+            ),
+            ("alt-right", Box::new(editor::MoveWordRight), Some(EDITOR)),
+            (
+                "alt-shift-left",
+                Box::new(editor::SelectWordLeft),
+                Some(EDITOR),
+            ),
+            (
+                "alt-shift-right",
+                Box::new(editor::SelectWordRight),
+                Some(EDITOR),
+            ),
+            (
+                "alt-backspace",
+                Box::new(editor::DeleteWordLeft),
+                Some(EDITOR),
+            ),
+            (
+                "alt-delete",
+                Box::new(editor::DeleteWordRight),
+                Some(EDITOR),
+            ),
+            ("cmd-left", Box::new(editor::MoveLineStart), Some(EDITOR)),
+            ("cmd-right", Box::new(editor::MoveLineEnd), Some(EDITOR)),
+            ("cmd-up", Box::new(editor::MoveDocStart), Some(EDITOR)),
+            ("cmd-down", Box::new(editor::MoveDocEnd), Some(EDITOR)),
+            (
+                "cmd-shift-up",
+                Box::new(editor::SelectDocStart),
+                Some(EDITOR),
+            ),
+            (
+                "cmd-shift-down",
+                Box::new(editor::SelectDocEnd),
+                Some(EDITOR),
+            ),
+        ]);
+    } else {
+        bindings.extend([
+            (
+                "ctrl-left",
+                Box::new(editor::MoveWordLeft) as Box<dyn Action>,
+                Some(EDITOR),
+            ),
+            ("ctrl-right", Box::new(editor::MoveWordRight), Some(EDITOR)),
+            (
+                "ctrl-shift-left",
+                Box::new(editor::SelectWordLeft),
+                Some(EDITOR),
+            ),
+            (
+                "ctrl-shift-right",
+                Box::new(editor::SelectWordRight),
+                Some(EDITOR),
+            ),
+            (
+                "ctrl-backspace",
+                Box::new(editor::DeleteWordLeft),
+                Some(EDITOR),
+            ),
+            (
+                "ctrl-delete",
+                Box::new(editor::DeleteWordRight),
+                Some(EDITOR),
+            ),
+            ("ctrl-home", Box::new(editor::MoveDocStart), Some(EDITOR)),
+            ("ctrl-end", Box::new(editor::MoveDocEnd), Some(EDITOR)),
+            (
+                "ctrl-shift-home",
+                Box::new(editor::SelectDocStart),
+                Some(EDITOR),
+            ),
+            (
+                "ctrl-shift-end",
+                Box::new(editor::SelectDocEnd),
+                Some(EDITOR),
+            ),
+            ("ctrl-y", Box::new(editor::Redo), Some(EDITOR)),
+        ]);
+    }
+
+    let loaded: Vec<KeyBinding> = bindings
+        .into_iter()
+        .filter_map(|(keys, action, context)| {
+            let predicate = context
+                .map(|c| Rc::new(KeyBindingContextPredicate::parse(c).expect("валидный контекст")));
+            KeyBinding::load(keys, action, predicate, false, None, cx)
+                .map_err(|err| log::error!("плохая привязка {keys:?}: {err}"))
+                .ok()
+        })
+        .collect();
+    cx.bind_keys(loaded);
+}

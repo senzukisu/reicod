@@ -1,0 +1,256 @@
+//! Модель дерева файлов проекта (без UI).
+//!
+//! Каталоги читаются **лениво** — только когда пользователь их раскрывает. Так открытие
+//! огромного репозитория (с `target/`, `node_modules/`) мгновенно. `.gitignore`
+//! учитывается через крейт `ignore` (тот же движок, что в ripgrep).
+
+use std::cmp::Ordering;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use ignore::WalkBuilder;
+
+#[derive(Debug, Clone)]
+pub struct Node {
+    pub path: PathBuf,
+    pub name: String,
+    pub is_dir: bool,
+    pub expanded: bool,
+    /// `None` — каталог ещё не читали.
+    children: Option<Vec<Node>>,
+}
+
+/// Строка дерева в «развёрнутом» виде — именно её рисует UI.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VisibleEntry {
+    pub path: PathBuf,
+    pub name: String,
+    pub is_dir: bool,
+    pub expanded: bool,
+    pub depth: usize,
+}
+
+pub struct FileTree {
+    root: Node,
+}
+
+impl FileTree {
+    pub fn open(root: impl AsRef<Path>) -> io::Result<Self> {
+        let root = dunce_canonicalize(root.as_ref())?;
+        let name = root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| root.to_string_lossy().into_owned());
+        let mut node = Node {
+            path: root,
+            name,
+            is_dir: true,
+            expanded: true,
+            children: None,
+        };
+        node.children = Some(read_dir_sorted(&node.path));
+        Ok(Self { root: node })
+    }
+
+    pub fn root_path(&self) -> &Path {
+        &self.root.path
+    }
+
+    pub fn root_name(&self) -> &str {
+        &self.root.name
+    }
+
+    /// Плоский список видимых строк (корень не включается).
+    pub fn visible_entries(&self) -> Vec<VisibleEntry> {
+        let mut out = Vec::new();
+        if let Some(children) = &self.root.children {
+            for child in children {
+                collect_visible(child, 0, &mut out);
+            }
+        }
+        out
+    }
+
+    /// Раскрыть/свернуть каталог. При первом раскрытии читаем его содержимое.
+    pub fn toggle(&mut self, path: &Path) {
+        if let Some(node) = find_mut(&mut self.root, path) {
+            if !node.is_dir {
+                return;
+            }
+            node.expanded = !node.expanded;
+            if node.expanded && node.children.is_none() {
+                node.children = Some(read_dir_sorted(&node.path));
+            }
+        }
+    }
+
+    /// Перечитать все уже загруженные каталоги (после создания/удаления файлов).
+    /// Состояние «раскрыт/свёрнут» сохраняется.
+    pub fn refresh(&mut self) {
+        refresh_node(&mut self.root);
+    }
+}
+
+fn collect_visible(node: &Node, depth: usize, out: &mut Vec<VisibleEntry>) {
+    out.push(VisibleEntry {
+        path: node.path.clone(),
+        name: node.name.clone(),
+        is_dir: node.is_dir,
+        expanded: node.expanded,
+        depth,
+    });
+    if node.expanded {
+        if let Some(children) = &node.children {
+            for child in children {
+                collect_visible(child, depth + 1, out);
+            }
+        }
+    }
+}
+
+fn find_mut<'a>(node: &'a mut Node, path: &Path) -> Option<&'a mut Node> {
+    if node.path == path {
+        return Some(node);
+    }
+    // Спускаемся только в ветку, которая является префиксом искомого пути.
+    if !path.starts_with(&node.path) {
+        return None;
+    }
+    node.children
+        .as_mut()?
+        .iter_mut()
+        .find_map(|child| find_mut(child, path))
+}
+
+fn refresh_node(node: &mut Node) {
+    let Some(old_children) = node.children.take() else {
+        return;
+    };
+    let mut fresh = read_dir_sorted(&node.path);
+    for child in &mut fresh {
+        if let Some(old) = old_children.iter().find(|o| o.path == child.path) {
+            child.expanded = old.expanded;
+            child.children = old.children.clone();
+            refresh_node(child);
+        }
+    }
+    node.children = Some(fresh);
+}
+
+fn read_dir_sorted(dir: &Path) -> Vec<Node> {
+    let walker = WalkBuilder::new(dir)
+        .max_depth(Some(1))
+        .hidden(false) // показываем dot-файлы (.github, .env.example) …
+        .require_git(false) // … но .gitignore уважаем даже вне git-репозитория
+        .filter_entry(|e| e.file_name() != ".git")
+        .build();
+
+    let mut nodes: Vec<Node> = walker
+        .filter_map(Result::ok)
+        .filter(|e| e.depth() == 1)
+        .map(|e| {
+            let is_dir = e.file_type().is_some_and(|t| t.is_dir());
+            Node {
+                name: e.file_name().to_string_lossy().into_owned(),
+                path: e.into_path(),
+                is_dir,
+                expanded: false,
+                children: None,
+            }
+        })
+        .collect();
+
+    nodes.sort_by(|a, b| match (a.is_dir, b.is_dir) {
+        (true, false) => Ordering::Less,
+        (false, true) => Ordering::Greater,
+        _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+    });
+    nodes
+}
+
+/// `std::fs::canonicalize` на Windows возвращает путь вида `\\?\C:\...`, который
+/// плохо выглядит в UI и ломает некоторые инструменты. Срезаем этот префикс.
+fn dunce_canonicalize(path: &Path) -> io::Result<PathBuf> {
+    let canonical = std::fs::canonicalize(path)?;
+    #[cfg(windows)]
+    {
+        let s = canonical.to_string_lossy();
+        if let Some(stripped) = s.strip_prefix(r"\\?\") {
+            if !stripped.starts_with("UNC\\") {
+                return Ok(PathBuf::from(stripped));
+            }
+        }
+    }
+    Ok(canonical)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn temp_project(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("reicod-tree-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src/nested")).unwrap();
+        fs::create_dir_all(dir.join("target/debug")).unwrap();
+        fs::write(dir.join("Cargo.toml"), "").unwrap();
+        fs::write(dir.join("README.md"), "").unwrap();
+        fs::write(dir.join(".gitignore"), "target/\n").unwrap();
+        fs::write(dir.join("src/main.rs"), "").unwrap();
+        fs::write(dir.join("src/nested/mod.rs"), "").unwrap();
+        dir
+    }
+
+    fn names(tree: &FileTree) -> Vec<String> {
+        tree.visible_entries()
+            .iter()
+            .map(|e| format!("{}{}", "  ".repeat(e.depth), e.name))
+            .collect()
+    }
+
+    #[test]
+    fn dirs_first_and_gitignore_respected() {
+        let dir = temp_project("sort");
+        let tree = FileTree::open(&dir).unwrap();
+        assert_eq!(
+            names(&tree),
+            vec!["src", ".gitignore", "Cargo.toml", "README.md"]
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn toggle_loads_lazily() {
+        let dir = temp_project("toggle");
+        let mut tree = FileTree::open(&dir).unwrap();
+        let src = tree.root_path().join("src");
+        tree.toggle(&src);
+        assert_eq!(
+            names(&tree),
+            vec![
+                "src",
+                "  nested",
+                "  main.rs",
+                ".gitignore",
+                "Cargo.toml",
+                "README.md"
+            ]
+        );
+        tree.toggle(&src);
+        assert_eq!(names(&tree).len(), 4);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn refresh_keeps_expanded_state() {
+        let dir = temp_project("refresh");
+        let mut tree = FileTree::open(&dir).unwrap();
+        let src = tree.root_path().join("src");
+        tree.toggle(&src);
+        fs::write(src.join("lib.rs"), "").unwrap();
+        tree.refresh();
+        assert!(names(&tree).contains(&"  lib.rs".to_string()));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

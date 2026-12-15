@@ -1,0 +1,50 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/reicod-app",
+    "crates/reicod-editor",
+    "crates/reicod-ui",
+    "crates/reicod-workspace",
+]
+default-members = ["crates/reicod-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+# GPUI следует за последним stable Rust; на 1.99 он не собирается.
+rust-version = "1.100"
+publish = false
+
+# Версии зависимостей задаём один раз здесь, а крейты пишут `dep = { workspace = true }`.
+[workspace.dependencies]
+reicod-editor = { path = "crates/reicod-editor" }
+reicod-ui = { path = "crates/reicod-ui" }
+reicod-workspace = { path = "crates/reicod-workspace" }
+
+# GPUI 0.3: ядро фреймворка и отдельный крейт с платформенными бэкендами
+# (DirectX на Windows, Metal на macOS, Vulkan/wgpu на Linux).
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+
+# Только LF как перевод строки: CRLF мы нормализуем сами, а "unicode_lines"
+# (U+2028 и т.п. как переводы строк) лишь путает подсчёт строк в коде.
+ropey = { version = "1.6", default-features = false, features = ["simd"] }
+unicode-segmentation = "1.12"
+ignore = "0.4"
+thiserror = "2"
+anyhow = "1"
+log = "0.4"
+env_logger = "0.11"
+
+[profile.dev]
+# Наш код собирается быстро и с отладкой, а зависимости (GPUI, шрифты, рендер)
+# оптимизируются — иначе UI в debug-сборке заметно тормозит.
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

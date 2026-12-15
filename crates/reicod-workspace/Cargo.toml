@@ -1,0 +1,10 @@
+[package]
+name = "reicod-workspace"
+description = "Рабочее пространство ReiCod: проекты, дерево файлов, vault'ы (без UI)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+ignore.workspace = true
