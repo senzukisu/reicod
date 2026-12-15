@@ -23,3 +23,6 @@ unicode-segmentation.workspace = true
 anyhow.workspace = true
 log.workspace = true
 env_logger.workspace = true
+
+[build-dependencies]
+winresource = "0.1.34"
