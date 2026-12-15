@@ -1,0 +1,4 @@
+name = "Zig"
+grammar = "zig"
+path_suffixes = ["zig", "zon"]
+line_comment = "// "

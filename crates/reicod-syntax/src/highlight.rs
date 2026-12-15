@@ -18,6 +18,7 @@ pub const HIGHLIGHT_NAMES: &[&str] = &[
     "function.method",
     "keyword",
     "label",
+    "link",
     "module",
     "number",
     "operator",
@@ -29,6 +30,7 @@ pub const HIGHLIGHT_NAMES: &[&str] = &[
     "string",
     "string.special",
     "tag",
+    "title",
     "type",
     "type.builtin",
     "variable",
@@ -45,10 +47,43 @@ impl HighlightId {
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
+        // older nvim-style names used by some grammar queries
+        const ALIASES: &[(&str, &str)] = &[
+            ("conditional", "keyword"),
+            ("repeat", "keyword"),
+            ("storageclass", "keyword"),
+            ("include", "keyword"),
+            ("exception", "keyword"),
+            ("preproc", "keyword"),
+            ("method", "function.method"),
+            ("parameter", "variable.parameter"),
+            ("field", "property"),
+            ("namespace", "module"),
+            ("float", "number"),
+            ("character.special", "escape"),
+            ("character", "string"),
+            ("delimiter", "punctuation.delimiter"),
+            ("text.title", "title"),
+            ("markup.heading", "title"),
+            ("text.literal", "string"),
+            ("markup.raw", "string"),
+            ("text.uri", "link"),
+            ("text.reference", "link"),
+            ("markup.link", "link"),
+        ];
+        let is_or_under = |name: &str, prefix: &str| {
+            name == prefix
+                || name
+                    .strip_prefix(prefix)
+                    .is_some_and(|rest| rest.starts_with('.'))
+        };
+        let name = ALIASES
+            .iter()
+            .find(|(alias, _)| is_or_under(name, alias))
+            .map_or(name, |(_, target)| target);
         let mut best: Option<(usize, usize)> = None;
         for (i, known) in HIGHLIGHT_NAMES.iter().enumerate() {
-            let matches = name == *known
-                || name.starts_with(known) && name.as_bytes().get(known.len()) == Some(&b'.');
+            let matches = is_or_under(name, known);
             if matches && best.is_none_or(|(_, len)| known.len() > len) {
                 best = Some((i, known.len()));
             }
@@ -143,6 +178,8 @@ mod tests {
         assert_eq!(id("keyword").name(), "keyword");
         assert_eq!(HighlightId::from_name("keywordish"), None);
         assert_eq!(HighlightId::from_name("spell"), None);
+        assert_eq!(id("repeat").name(), "keyword");
+        assert_eq!(id("markup.heading.1").name(), "title");
     }
 
     #[test]

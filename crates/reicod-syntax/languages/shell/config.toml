@@ -1,0 +1,4 @@
+name = "Shell"
+grammar = "bash"
+path_suffixes = ["sh", "bash", "zsh", ".bashrc", ".zshrc", ".profile", ".bash_profile", "PKGBUILD"]
+line_comment = "# "

@@ -1,0 +1,4 @@
+name = "YAML"
+grammar = "yaml"
+path_suffixes = ["yml", "yaml", ".clang-format", ".clangd"]
+line_comment = "# "

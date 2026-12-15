@@ -1,0 +1,4 @@
+name = "PHP"
+grammar = "php"
+path_suffixes = ["php", "phtml"]
+line_comment = "// "

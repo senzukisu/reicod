@@ -1,0 +1,4 @@
+name = "Kotlin"
+grammar = "kotlin"
+path_suffixes = ["kt", "kts"]
+line_comment = "// "

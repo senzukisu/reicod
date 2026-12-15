@@ -1,0 +1,4 @@
+name = "C#"
+grammar = "c_sharp"
+path_suffixes = ["cs", "csx"]
+line_comment = "// "

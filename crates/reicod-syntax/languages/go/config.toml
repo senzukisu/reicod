@@ -1,0 +1,4 @@
+name = "Go"
+grammar = "go"
+path_suffixes = ["go"]
+line_comment = "// "

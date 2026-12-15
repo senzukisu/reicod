@@ -1,0 +1,4 @@
+name = "Swift"
+grammar = "swift"
+path_suffixes = ["swift"]
+line_comment = "// "

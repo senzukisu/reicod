@@ -1,0 +1,4 @@
+name = "Java"
+grammar = "java"
+path_suffixes = ["java"]
+line_comment = "// "

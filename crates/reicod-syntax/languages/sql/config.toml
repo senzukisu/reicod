@@ -1,0 +1,4 @@
+name = "SQL"
+grammar = "sql"
+path_suffixes = ["sql"]
+line_comment = "-- "

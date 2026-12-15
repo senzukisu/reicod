@@ -1,0 +1,4 @@
+name = "Scala"
+grammar = "scala"
+path_suffixes = ["scala", "sc", "sbt"]
+line_comment = "// "

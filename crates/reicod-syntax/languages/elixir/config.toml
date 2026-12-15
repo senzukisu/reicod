@@ -1,0 +1,4 @@
+name = "Elixir"
+grammar = "elixir"
+path_suffixes = ["ex", "exs"]
+line_comment = "# "

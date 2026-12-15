@@ -1,0 +1,4 @@
+name = "C++"
+grammar = "cpp"
+path_suffixes = ["cpp", "cc", "cxx", "c++", "hpp", "hh", "hxx", "h++", "ipp", "ino"]
+line_comment = "// "

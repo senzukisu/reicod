@@ -1,0 +1,4 @@
+name = "Haskell"
+grammar = "haskell"
+path_suffixes = ["hs"]
+line_comment = "-- "

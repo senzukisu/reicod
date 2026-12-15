@@ -1,0 +1,4 @@
+name = "C"
+grammar = "c"
+path_suffixes = ["c", "h"]
+line_comment = "// "

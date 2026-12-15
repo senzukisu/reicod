@@ -20,6 +20,8 @@
   списки, кнопка «Изменить в settings.toml». `reicod --settings` открывает его сразу.
 - Поле ввода текста (`TextInput`) на ядре редактора, с поддержкой IME.
 - Иконка приложения.
+- Ещё 22 языка: C, C++, C#, Go, Java, Kotlin, HTML, CSS, Markdown, YAML, Shell,
+  PowerShell, Lua, PHP, Ruby, SQL, Swift, Zig, Scala, Haskell, XML, Elixir.
 
 ### Изменено
 - `Ctrl+K Ctrl+T` сохраняет выбранную тему в настройках.

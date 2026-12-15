@@ -1,0 +1,3 @@
+name = "HTML"
+grammar = "html"
+path_suffixes = ["html", "htm", "xhtml", "vue", "svelte"]

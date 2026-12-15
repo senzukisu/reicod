@@ -88,20 +88,86 @@ pub struct LanguageRegistry {
     languages: Vec<Arc<Language>>,
 }
 
-const BUILTIN: &[(&str, &str)] = &[
-    ("rust", include_str!("../languages/rust/config.toml")),
-    ("toml", include_str!("../languages/toml/config.toml")),
-    ("json", include_str!("../languages/json/config.toml")),
-    ("python", include_str!("../languages/python/config.toml")),
+/// Built-in languages: directory, config.toml and our own highlights.scm if the
+/// grammar crate has none.
+const BUILTIN: &[(&str, &str, Option<&str>)] = &[
+    ("rust", include_str!("../languages/rust/config.toml"), None),
+    ("toml", include_str!("../languages/toml/config.toml"), None),
+    ("json", include_str!("../languages/json/config.toml"), None),
+    (
+        "python",
+        include_str!("../languages/python/config.toml"),
+        None,
+    ),
     (
         "javascript",
         include_str!("../languages/javascript/config.toml"),
+        None,
     ),
     (
         "typescript",
         include_str!("../languages/typescript/config.toml"),
+        None,
     ),
-    ("tsx", include_str!("../languages/tsx/config.toml")),
+    ("tsx", include_str!("../languages/tsx/config.toml"), None),
+    ("c", include_str!("../languages/c/config.toml"), None),
+    ("cpp", include_str!("../languages/cpp/config.toml"), None),
+    (
+        "csharp",
+        include_str!("../languages/csharp/config.toml"),
+        None,
+    ),
+    ("go", include_str!("../languages/go/config.toml"), None),
+    ("java", include_str!("../languages/java/config.toml"), None),
+    (
+        "kotlin",
+        include_str!("../languages/kotlin/config.toml"),
+        Some(include_str!("../languages/kotlin/highlights.scm")),
+    ),
+    ("html", include_str!("../languages/html/config.toml"), None),
+    ("css", include_str!("../languages/css/config.toml"), None),
+    (
+        "markdown",
+        include_str!("../languages/markdown/config.toml"),
+        None,
+    ),
+    ("yaml", include_str!("../languages/yaml/config.toml"), None),
+    (
+        "shell",
+        include_str!("../languages/shell/config.toml"),
+        None,
+    ),
+    (
+        "powershell",
+        include_str!("../languages/powershell/config.toml"),
+        None,
+    ),
+    ("lua", include_str!("../languages/lua/config.toml"), None),
+    ("php", include_str!("../languages/php/config.toml"), None),
+    ("ruby", include_str!("../languages/ruby/config.toml"), None),
+    ("sql", include_str!("../languages/sql/config.toml"), None),
+    (
+        "swift",
+        include_str!("../languages/swift/config.toml"),
+        None,
+    ),
+    ("zig", include_str!("../languages/zig/config.toml"), None),
+    (
+        "scala",
+        include_str!("../languages/scala/config.toml"),
+        None,
+    ),
+    (
+        "haskell",
+        include_str!("../languages/haskell/config.toml"),
+        None,
+    ),
+    ("xml", include_str!("../languages/xml/config.toml"), None),
+    (
+        "elixir",
+        include_str!("../languages/elixir/config.toml"),
+        None,
+    ),
 ];
 
 impl LanguageRegistry {
@@ -114,9 +180,9 @@ impl LanguageRegistry {
     /// Languages bundled with ReiCod. Panics on a broken config, that's a bug in the repo.
     pub fn builtin() -> Self {
         let mut registry = Self::empty();
-        for (dir, config) in BUILTIN {
+        for (dir, config, highlights) in BUILTIN {
             registry
-                .add(config, None, None)
+                .add(config, *highlights, None)
                 .unwrap_or_else(|err| panic!("languages/{dir}: {err}"));
         }
         registry
@@ -227,44 +293,129 @@ fn grammar(name: &str) -> Option<(tree_sitter::Language, String)> {
     use tree_sitter_javascript as js;
     use tree_sitter_typescript as ts;
 
-    let (language, highlights) = match name {
+    let (language, queries): (_, &[&str]) = match name {
         "rust" => (
             tree_sitter_rust::LANGUAGE,
-            tree_sitter_rust::HIGHLIGHTS_QUERY.to_owned(),
+            &[tree_sitter_rust::HIGHLIGHTS_QUERY],
         ),
         "toml" => (
             tree_sitter_toml_ng::LANGUAGE,
-            tree_sitter_toml_ng::HIGHLIGHTS_QUERY.to_owned(),
+            &[tree_sitter_toml_ng::HIGHLIGHTS_QUERY],
         ),
         "json" => (
             tree_sitter_json::LANGUAGE,
-            tree_sitter_json::HIGHLIGHTS_QUERY.to_owned(),
+            &[tree_sitter_json::HIGHLIGHTS_QUERY],
         ),
         "python" => (
             tree_sitter_python::LANGUAGE,
-            tree_sitter_python::HIGHLIGHTS_QUERY.to_owned(),
+            &[tree_sitter_python::HIGHLIGHTS_QUERY],
         ),
         "javascript" => (
             js::LANGUAGE,
-            [js::HIGHLIGHT_QUERY, js::JSX_HIGHLIGHT_QUERY].join("\n"),
+            &[js::HIGHLIGHT_QUERY, js::JSX_HIGHLIGHT_QUERY],
         ),
-        // the typescript queries only add to the javascript ones
+        // typescript and c++ queries only add to the javascript and c ones
         "typescript" => (
             ts::LANGUAGE_TYPESCRIPT,
-            [ts::HIGHLIGHTS_QUERY, js::HIGHLIGHT_QUERY].join("\n"),
+            &[ts::HIGHLIGHTS_QUERY, js::HIGHLIGHT_QUERY],
         ),
         "tsx" => (
             ts::LANGUAGE_TSX,
-            [
+            &[
                 ts::HIGHLIGHTS_QUERY,
                 js::HIGHLIGHT_QUERY,
                 js::JSX_HIGHLIGHT_QUERY,
-            ]
-            .join("\n"),
+            ],
+        ),
+        "c" => (tree_sitter_c::LANGUAGE, &[tree_sitter_c::HIGHLIGHT_QUERY]),
+        "cpp" => (
+            tree_sitter_cpp::LANGUAGE,
+            &[
+                tree_sitter_cpp::HIGHLIGHT_QUERY,
+                tree_sitter_c::HIGHLIGHT_QUERY,
+            ],
+        ),
+        "c_sharp" => (
+            tree_sitter_c_sharp::LANGUAGE,
+            &[tree_sitter_c_sharp::HIGHLIGHTS_QUERY],
+        ),
+        "go" => (
+            tree_sitter_go::LANGUAGE,
+            &[tree_sitter_go::HIGHLIGHTS_QUERY],
+        ),
+        "java" => (
+            tree_sitter_java::LANGUAGE,
+            &[tree_sitter_java::HIGHLIGHTS_QUERY],
+        ),
+        "kotlin" => (tree_sitter_kotlin_ng::LANGUAGE, &[]),
+        "html" => (
+            tree_sitter_html::LANGUAGE,
+            &[tree_sitter_html::HIGHLIGHTS_QUERY],
+        ),
+        "css" => (
+            tree_sitter_css::LANGUAGE,
+            &[tree_sitter_css::HIGHLIGHTS_QUERY],
+        ),
+        // block structure only; inline markup comes with the notes editor
+        "markdown" => (
+            tree_sitter_md::LANGUAGE,
+            &[tree_sitter_md::HIGHLIGHT_QUERY_BLOCK],
+        ),
+        "yaml" => (
+            tree_sitter_yaml::LANGUAGE,
+            &[tree_sitter_yaml::HIGHLIGHTS_QUERY],
+        ),
+        "bash" => (
+            tree_sitter_bash::LANGUAGE,
+            &[tree_sitter_bash::HIGHLIGHT_QUERY],
+        ),
+        "powershell" => (
+            tree_sitter_powershell::LANGUAGE,
+            &[tree_sitter_powershell::HIGHLIGHTS_QUERY],
+        ),
+        "lua" => (
+            tree_sitter_lua::LANGUAGE,
+            &[tree_sitter_lua::HIGHLIGHTS_QUERY],
+        ),
+        "php" => (
+            tree_sitter_php::LANGUAGE_PHP,
+            &[tree_sitter_php::HIGHLIGHTS_QUERY],
+        ),
+        "ruby" => (
+            tree_sitter_ruby::LANGUAGE,
+            &[tree_sitter_ruby::HIGHLIGHTS_QUERY],
+        ),
+        "sql" => (
+            tree_sitter_sequel::LANGUAGE,
+            &[tree_sitter_sequel::HIGHLIGHTS_QUERY],
+        ),
+        "swift" => (
+            tree_sitter_swift::LANGUAGE,
+            &[tree_sitter_swift::HIGHLIGHTS_QUERY],
+        ),
+        "zig" => (
+            tree_sitter_zig::LANGUAGE,
+            &[tree_sitter_zig::HIGHLIGHTS_QUERY],
+        ),
+        "scala" => (
+            tree_sitter_scala::LANGUAGE,
+            &[tree_sitter_scala::HIGHLIGHTS_QUERY],
+        ),
+        "haskell" => (
+            tree_sitter_haskell::LANGUAGE,
+            &[tree_sitter_haskell::HIGHLIGHTS_QUERY],
+        ),
+        "xml" => (
+            tree_sitter_xml::LANGUAGE_XML,
+            &[tree_sitter_xml::XML_HIGHLIGHT_QUERY],
+        ),
+        "elixir" => (
+            tree_sitter_elixir::LANGUAGE,
+            &[tree_sitter_elixir::HIGHLIGHTS_QUERY],
         ),
         _ => return None,
     };
-    Some((language.into(), highlights))
+    Some((language.into(), queries.join("\n")))
 }
 
 #[cfg(test)]
@@ -279,7 +430,12 @@ mod tests {
         assert_eq!(name("Cargo.lock").as_deref(), Some("TOML"));
         assert_eq!(name("app/index.TSX").as_deref(), Some("TSX"));
         assert_eq!(name("scripts/build.py").as_deref(), Some("Python"));
-        assert_eq!(name("README.md"), None);
+        assert_eq!(name("README.md").as_deref(), Some("Markdown"));
+        assert_eq!(name("include/vec.hpp").as_deref(), Some("C++"));
+        assert_eq!(name("Program.cs").as_deref(), Some("C#"));
+        assert_eq!(name(".bashrc").as_deref(), Some("Shell"));
+        assert_eq!(name("Gemfile").as_deref(), Some("Ruby"));
+        assert_eq!(name("app.csproj").as_deref(), Some("XML"));
         assert_eq!(name("Makefile"), None);
     }
 

@@ -1,0 +1,4 @@
+name = "Ruby"
+grammar = "ruby"
+path_suffixes = ["rb", "rake", "gemspec", "Gemfile", "Rakefile"]
+line_comment = "# "

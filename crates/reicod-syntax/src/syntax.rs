@@ -163,4 +163,53 @@ mod tests {
         assert_eq!(named(&buffer, &syntax), named(&buffer, &fresh));
         assert!(!syntax.tree().unwrap().root_node().has_error());
     }
+
+    #[test]
+    fn every_builtin_language_highlights_a_sample() {
+        let samples = [
+            ("a.rs", "fn main() { let x = 1; }"),
+            ("a.toml", "[package]\nname = \"x\""),
+            ("a.json", "{\"a\": 1}"),
+            ("a.py", "def f(x):\n    return 1"),
+            ("a.js", "function f() { return 1; }"),
+            ("a.ts", "function f(): number { return 1; }"),
+            ("a.tsx", "const a = <div>hi</div>;"),
+            ("a.c", "int main(void) { return 0; }"),
+            ("a.cpp", "class A { public: int f(); };"),
+            ("a.cs", "class A { void F() { return; } }"),
+            ("a.go", "package main\nfunc main() {}"),
+            ("a.java", "class A { void f() { return; } }"),
+            ("a.kt", "fun main() { val x = \"hi\" }"),
+            ("a.html", "<div class=\"a\">hi</div>"),
+            ("a.css", "a { color: red; }"),
+            ("a.md", "# Title\n\n```rust\nfn x() {}\n```\n"),
+            ("a.yaml", "key: value # c"),
+            ("a.sh", "echo \"hi\" # c"),
+            ("a.ps1", "function F { Write-Host \"hi\" }"),
+            ("a.lua", "local function f() return 1 end"),
+            ("a.php", "<?php function f() { return 1; }"),
+            ("a.rb", "def f\n  1\nend"),
+            ("a.sql", "SELECT a FROM t WHERE b = 1;"),
+            ("a.swift", "func f() -> Int { return 1 }"),
+            ("a.zig", "pub fn main() void {}"),
+            ("a.scala", "object A { def f = 1 }"),
+            ("a.hs", "main = putStrLn \"hi\""),
+            ("a.xml", "<a b=\"c\">d</a>"),
+            ("a.ex", "defmodule A do\n  def f, do: 1\nend"),
+        ];
+        let registry = LanguageRegistry::builtin();
+        assert_eq!(samples.len(), registry.languages().count());
+        for (path, text) in samples {
+            let language = registry.for_path(Path::new(path)).unwrap();
+            let buffer = Buffer::from_text(text);
+            let syntax = Syntax::new(language.clone(), &buffer).unwrap();
+            let rope = buffer.rope();
+            let spans = syntax.highlights(rope, 0..rope.len_bytes());
+            assert!(
+                !spans.is_empty(),
+                "{}: nothing highlighted",
+                language.name()
+            );
+        }
+    }
 }
