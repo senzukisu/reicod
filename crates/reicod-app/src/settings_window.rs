@@ -157,6 +157,8 @@ pub struct SettingsWindow {
     explorer: reicod_explorer::Targets,
     /// One text field per `[discord]` template.
     discord: Vec<(&'static str, Entity<TextInput>)>,
+    /// Writes the Discord fields once typing pauses.
+    discord_save: Option<gpui::Task<()>>,
     content_scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -195,19 +197,15 @@ impl SettingsWindow {
                     }
                     input
                 });
-                subscriptions.push(cx.subscribe(
-                    &input,
-                    move |_, input, _: &TextInputEvent, cx| {
-                        let text = input.read(cx).text();
-                        settings::update(cx, |f| {
-                            if text.is_empty() {
-                                f.remove(&["discord", name]);
-                            } else {
-                                f.set(&["discord", name], text.as_str());
-                            }
-                        });
-                    },
-                ));
+                subscriptions.push(cx.subscribe(&input, |this, _, _: &TextInputEvent, cx| {
+                    // every key would rewrite settings.toml and reload everything
+                    this.discord_save = Some(cx.spawn(async move |this, cx| {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(400))
+                            .await;
+                        let _ = this.update(cx, |this, cx| this.save_discord(cx));
+                    }));
+                }));
                 (name, input)
             })
             .collect();
@@ -238,6 +236,7 @@ impl SettingsWindow {
             fonts_scroll: UniformListScrollHandle::new(),
             explorer: reicod_explorer::current(),
             discord,
+            discord_save: None,
             content_scroll: ScrollHandle::new(),
             _subscriptions: {
                 subscriptions
@@ -245,6 +244,24 @@ impl SettingsWindow {
                 subscriptions
             },
         }
+    }
+
+    /// Writes every Discord field: empty means "use the default".
+    fn save_discord(&mut self, cx: &mut Context<Self>) {
+        let values: Vec<(&'static str, String)> = self
+            .discord
+            .iter()
+            .map(|(name, input)| (*name, input.read(cx).text()))
+            .collect();
+        settings::update(cx, |f| {
+            for (name, text) in &values {
+                if text.is_empty() {
+                    f.remove(&["discord", name]);
+                } else {
+                    f.set(&["discord", name], text.as_str());
+                }
+            }
+        });
     }
 
     fn open_settings_file(&self, cx: &mut App) {

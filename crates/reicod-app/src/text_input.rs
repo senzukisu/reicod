@@ -93,9 +93,8 @@ impl TextInput {
             return 0;
         };
         let byte = line.closest_index_for_x(x - bounds.left() + self.scroll_x);
-        self.state.text()[..byte.min(line.text.len())]
-            .chars()
-            .count()
+        // an empty field shows its placeholder, so the line may not be our text
+        chars_before(&self.state.text(), byte)
     }
 
     fn on_mouse_down(
@@ -507,5 +506,31 @@ impl EntityInputHandler for TextInput {
     ) -> Option<usize> {
         let index = self.index_for_x(point.x);
         Some(self.state.buffer().char_to_utf16(index))
+    }
+}
+
+/// How many chars of `text` come before byte `byte`, for any `byte`: past the
+/// end, or inside a multi-byte char.
+fn chars_before(text: &str, byte: usize) -> usize {
+    let mut byte = byte.min(text.len());
+    while !text.is_char_boundary(byte) {
+        byte -= 1;
+    }
+    text[..byte].chars().count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::chars_before;
+
+    #[test]
+    fn any_byte_is_safe() {
+        // a click on the placeholder of an empty field
+        assert_eq!(chars_before("", 14), 0);
+        assert_eq!(chars_before("abc", 2), 2);
+        assert_eq!(chars_before("abc", 99), 3);
+        // "п" is two bytes; byte 1 is inside it
+        assert_eq!(chars_before("привет", 1), 0);
+        assert_eq!(chars_before("привет", 4), 2);
     }
 }

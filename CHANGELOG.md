@@ -57,6 +57,7 @@ right next to the lines.
   The GitHub CLI is no longer needed.
 
 ### Fixed
+- Clicking an empty text field (Settings → Discord, settings search) crashed ReiCod.
 - `uninstall.exe` opened by hand (not from *Apps & features*) showed the installer
   instead of removing ReiCod.
 - The portable zip now has its `data` folder, so settings stay next to the exe. In
