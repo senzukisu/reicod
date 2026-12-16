@@ -6,6 +6,10 @@ is one version: 0.3, 0.4 and so on. 0.2.2 is the last patch-style version.
 
 ## [Unreleased]
 
+### Changed
+- Sign in with GitHub works out of the box: a code on screen, confirmed in the browser.
+  The GitHub CLI is no longer needed.
+
 ## [0.2.2] — 2026-12-16
 
 ### Added

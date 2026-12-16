@@ -14,7 +14,7 @@ const CREDENTIALS_URL: &str = "https://github.com/reicod";
 
 /// OAuth app of ReiCod with the device flow turned on. Can be overridden
 /// with `[github] client_id` in settings.toml.
-pub const CLIENT_ID: Option<&str> = None;
+pub const CLIENT_ID: Option<&str> = Some("Ov23liLfsNKeAuyGf4Lr");
 
 pub enum State {
     SignedOut,

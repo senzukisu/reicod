@@ -47,7 +47,7 @@ font_family = "Cascadia Mono"    # default: the editor font
 font_size = 13
 
 [github]
-client_id = "Ov23li..."     # your OAuth app; without it, sign-in uses the GitHub CLI
+client_id = "Ov23li..."     # your own OAuth app instead of ReiCod's
 
 [ai]
 default_agent = "Claude"
@@ -72,9 +72,10 @@ settings window shows whether it's set.
 
 Click **Sign in** in the title bar.
 
-- If `[github] client_id` is set, ReiCod uses the GitHub device flow. It copies a
-  short code, opens github.com/login/device, and you paste the code there.
-- Otherwise ReiCod reuses your GitHub CLI login (`gh auth login`).
+ReiCod copies a short code and opens github.com/login/device. Paste the code there and
+confirm, and ReiCod signs in. Your password never goes through ReiCod.
+
+`[github] client_id` swaps in your own OAuth app; leave it out to use ReiCod's.
 
 The token is kept in the Windows Credential Manager, not in a file. **Sign out** in the
 account menu removes it.

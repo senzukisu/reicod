@@ -43,7 +43,7 @@ font_family = "Cascadia Mono" # по умолчанию шрифт редакт�
 font_size = 13
 
 [github]
-client_id = "Ov23li..."     # своё OAuth-приложение; без него вход через GitHub CLI
+client_id = "Ov23li..."     # своё OAuth-приложение вместо приложения ReiCod
 
 [ai]
 default_agent = "Claude"
@@ -73,9 +73,10 @@ command = "claude-code-acp"
 
 Кнопка **Войти** в заголовке.
 
-- Если задан `[github] client_id`, используется device flow: ReiCod копирует короткий
-  код и открывает github.com/login/device, остаётся вставить код.
-- Иначе берётся вход GitHub CLI (`gh auth login`).
+ReiCod копирует короткий код и открывает github.com/login/device. Вставьте код,
+подтвердите — и вход выполнен. Пароль через ReiCod не проходит.
+
+`[github] client_id` подставляет своё OAuth-приложение вместо приложения ReiCod.
 
 Токен хранится в диспетчере учётных данных Windows, а не в файле. **Выйти** в меню
 аккаунта удаляет его.
