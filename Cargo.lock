@@ -4136,6 +4136,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "reicod-setup"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "gpui",
+ "gpui_platform",
+ "reicod-ui",
+ "sys-locale",
+ "winresource",
+]
+
+[[package]]
 name = "reicod-syntax"
 version = "0.2.0"
 dependencies = [
