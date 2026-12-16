@@ -132,6 +132,29 @@ impl EditorView {
         }
     }
 
+    /// Re-reads the file if there's nothing unsaved to lose (e.g. after a branch switch).
+    pub fn reload_if_clean(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.path() else { return };
+        if self.is_dirty() {
+            return;
+        }
+        let Ok(buffer) = Buffer::open(&path) else {
+            return;
+        };
+        if buffer.text() == self.state.text() {
+            return;
+        }
+        let cursor = self.state.cursor().min(buffer.len_chars());
+        self.syntax = self
+            .syntax
+            .as_ref()
+            .and_then(|s| Syntax::new(s.language().clone(), &buffer).ok());
+        self.state = EditorState::new(buffer);
+        self.state.set_cursor(cursor, false);
+        self.search.version = None;
+        cx.notify();
+    }
+
     pub fn search_state(&self) -> &SearchState {
         &self.search
     }

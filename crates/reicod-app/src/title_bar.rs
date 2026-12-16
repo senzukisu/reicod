@@ -138,6 +138,8 @@ fn menus() -> Vec<Menu> {
 pub struct TitleBar {
     project: Option<SharedString>,
     branch: Option<SharedString>,
+    /// Linked worktree folder, or `None` for the main checkout.
+    worktree: Option<SharedString>,
     open_menu: Option<usize>,
     /// Where each menu name was drawn last frame; dropdowns open under them.
     menu_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
@@ -148,6 +150,7 @@ impl TitleBar {
         Self {
             project: None,
             branch: None,
+            worktree: None,
             open_menu: None,
             menu_bounds: Rc::default(),
         }
@@ -157,11 +160,13 @@ impl TitleBar {
         &mut self,
         project: Option<SharedString>,
         branch: Option<SharedString>,
+        worktree: Option<SharedString>,
         cx: &mut Context<Self>,
     ) {
-        if self.project != project || self.branch != branch {
+        if self.project != project || self.branch != branch || self.worktree != worktree {
             self.project = project;
             self.branch = branch;
+            self.worktree = worktree;
             cx.notify();
         }
     }
@@ -339,15 +344,28 @@ impl Render for TitleBar {
                 )
             })
             .when_some(self.branch.clone(), |bar, branch| {
+                let worktree = self
+                    .worktree
+                    .clone()
+                    .unwrap_or_else(|| t("основной", "main").into());
                 bar.child(
-                    div()
-                        .flex()
-                        .items_center()
+                    button("worktree", cx)
                         .gap_1()
-                        .px_1()
-                        .text_color(theme.text_muted)
+                        .child(div().text_xs().child("▣"))
+                        .child(worktree)
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(Box::new(ws::SwitchWorktree), cx)
+                        }),
+                )
+                .child(div().text_color(theme.border).child("/"))
+                .child(
+                    button("branch", cx)
+                        .gap_1()
                         .child("⎇")
-                        .child(branch),
+                        .child(branch)
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(Box::new(ws::SwitchBranch), cx)
+                        }),
                 )
             })
             .child(

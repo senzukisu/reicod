@@ -12,6 +12,7 @@ use reicod_workspace::pane_group::{Member, PaneGroup, SplitAxis};
 
 use crate::editor_view::{EditorEvent, EditorView};
 use crate::file_tree_panel::{FileTreeEvent, FileTreePanel};
+use crate::git_picker::{GitMode, GitPicker, GitPickerEvent};
 use crate::pane::{self, Pane, PaneEvent};
 use crate::picker::{Picker, PickerEvent, PickerItem};
 use crate::terminal_panel::{self, TerminalPanel, TerminalPanelEvent};
@@ -36,7 +37,9 @@ actions!(
         OpenDocs,
         OpenKeymapDocs,
         OpenChangelog,
-        ReportIssue
+        ReportIssue,
+        SwitchBranch,
+        SwitchWorktree
     ]
 );
 
@@ -91,6 +94,11 @@ pub fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
         (t("Терминал", "Terminal"), Box::new(ToggleTerminal)),
         (t("Новый терминал", "New terminal"), Box::new(NewTerminal)),
         (t("Сменить тему", "Toggle theme"), Box::new(ToggleTheme)),
+        (
+            t("Переключить ветку", "Switch branch"),
+            Box::new(SwitchBranch),
+        ),
+        (t("Worktree", "Switch worktree"), Box::new(SwitchWorktree)),
         (t("О ReiCod", "About ReiCod"), Box::new(About)),
         (t("Документация", "Documentation"), Box::new(OpenDocs)),
         (
@@ -125,6 +133,7 @@ pub struct Workspace {
     _subscriptions: Vec<Subscription>,
     pane_subscriptions: Vec<(Entity<Pane>, Vec<Subscription>)>,
     modal: Option<Modal>,
+    git_picker: Option<(Entity<GitPicker>, Option<FocusHandle>, Subscription)>,
     terminal_panel: Entity<TerminalPanel>,
     terminal_open: bool,
 }
@@ -188,6 +197,7 @@ impl Workspace {
             _subscriptions: subscriptions,
             pane_subscriptions: Vec::new(),
             modal: None,
+            git_picker: None,
             terminal_panel,
             terminal_open: false,
         };
@@ -389,12 +399,17 @@ impl Workspace {
     fn update_title_bar(&self, cx: &mut Context<Self>) {
         let tree = self.file_tree.read(cx);
         let project = tree.root_name();
-        let branch = tree
-            .root_path()
-            .and_then(|root| reicod_workspace::git::current_branch(&root))
+        let root = tree.root_path();
+        let branch = root
+            .as_ref()
+            .and_then(|root| reicod_workspace::git::current_branch(root))
+            .map(SharedString::from);
+        let worktree = root
+            .as_ref()
+            .and_then(|root| reicod_workspace::git::linked_worktree_name(root))
             .map(SharedString::from);
         self.title_bar
-            .update(cx, |bar, cx| bar.set_project(project, branch, cx));
+            .update(cx, |bar, cx| bar.set_project(project, branch, worktree, cx));
     }
 
     /// The OS window title (taskbar, Alt+Tab): "file ● — project — ReiCod".
@@ -752,6 +767,79 @@ impl Workspace {
         cx.open_url(&format!("{REPO_URL}/issues/new"));
     }
 
+    fn switch_branch(&mut self, _: &SwitchBranch, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_git_picker(GitMode::Branches, window, cx);
+    }
+
+    fn switch_worktree(&mut self, _: &SwitchWorktree, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_git_picker(GitMode::Worktrees, window, cx);
+    }
+
+    fn open_git_picker(&mut self, mode: GitMode, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(root) = self.file_tree.read(cx).root_path() else {
+            self.message = Some(
+                t(
+                    "Сначала откройте папку (Ctrl+O)",
+                    "Open a folder first (Ctrl+O)",
+                )
+                .into(),
+            );
+            cx.notify();
+            return;
+        };
+        let restore = self
+            .git_picker
+            .take()
+            .and_then(|(_, f, _)| f)
+            .or_else(|| window.focused(cx));
+        let picker = cx.new(|cx| GitPicker::new(root, mode, cx));
+        let subscription = cx.subscribe_in(&picker, window, |this, _, event, window, cx| {
+            let event_message = match event {
+                GitPickerEvent::Dismissed => None,
+                GitPickerEvent::Changed(message) => {
+                    this.reload_from_disk(window, cx);
+                    Some(message.clone())
+                }
+                GitPickerEvent::OpenWorktree(path) => {
+                    let path = path.clone();
+                    this.close_git_picker(window, cx);
+                    this.open_folder_path(&path, window, cx);
+                    return;
+                }
+                GitPickerEvent::Failed(err) => Some(crate::tr!("git: {err}", "git: {err}")),
+            };
+            this.close_git_picker(window, cx);
+            if let Some(message) = event_message {
+                this.message = Some(message.into());
+            }
+            this.update_title_bar(cx);
+            cx.notify();
+        });
+        picker.focus_handle(cx).focus(window, cx);
+        self.git_picker = Some((picker, restore, subscription));
+        cx.notify();
+    }
+
+    fn close_git_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((_, restore, _)) = self.git_picker.take() {
+            match restore {
+                Some(focus) => focus.focus(window, cx),
+                None => self.active_pane.read(cx).focus_target(cx).focus(window, cx),
+            }
+            cx.notify();
+        }
+    }
+
+    /// After a branch switch: re-read the tree and every open file without unsaved changes.
+    fn reload_from_disk(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.file_tree.update(cx, |tree, cx| tree.refresh(cx));
+        for pane in self.panes.panes() {
+            for item in pane.read(cx).items().to_vec() {
+                item.update(cx, |editor, cx| editor.reload_if_clean(cx));
+            }
+        }
+    }
+
     fn toggle_terminal(&mut self, _: &ToggleTerminal, window: &mut Window, cx: &mut Context<Self>) {
         let panel = self.terminal_panel.clone();
         if self.terminal_open && panel.read(cx).contains_focus(window, cx) {
@@ -848,6 +936,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::open_keymap_docs))
             .on_action(cx.listener(Self::open_changelog))
             .on_action(cx.listener(Self::report_issue))
+            .on_action(cx.listener(Self::switch_branch))
+            .on_action(cx.listener(Self::switch_worktree))
             .relative()
             .size_full()
             .flex()
@@ -890,6 +980,13 @@ impl Render for Workspace {
                     ),
             )
             .child(self.render_status_bar(cx))
+            .children(self.git_picker.as_ref().map(|(picker, _, _)| {
+                div()
+                    .absolute()
+                    .top(px(crate::title_bar::HEIGHT + 4.))
+                    .left(px(60.))
+                    .child(picker.clone())
+            }))
             .children(self.modal.as_ref().map(|modal| {
                 div()
                     .absolute()

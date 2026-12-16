@@ -48,6 +48,10 @@ impl TextInput {
         self.state.text()
     }
 
+    pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>) {
+        self.placeholder = placeholder.into();
+    }
+
     /// Replaces the text and selects all of it.
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
         let text: String = text.chars().filter(|c| *c != '\n' && *c != '\r').collect();

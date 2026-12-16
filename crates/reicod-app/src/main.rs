@@ -5,6 +5,7 @@ mod editor_view;
 mod file_tree_panel;
 mod find_bar;
 mod fonts;
+mod git_picker;
 mod i18n;
 mod keymap;
 mod languages;

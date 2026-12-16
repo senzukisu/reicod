@@ -10,6 +10,16 @@ pub fn current_branch(path: &Path) -> Option<String> {
     parse_head(&head)
 }
 
+/// Folder name of the linked worktree containing `path`, `None` for the main
+/// one or outside a repo.
+pub fn linked_worktree_name(path: &Path) -> Option<String> {
+    let dir = path.ancestors().find(|dir| dir.join(".git").exists())?;
+    dir.join(".git")
+        .is_file()
+        .then(|| dir.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .flatten()
+}
+
 /// Walks up from `path`. `.git` may also be a `gitdir:` file (worktrees, submodules).
 fn find_git_dir(path: &Path) -> Option<PathBuf> {
     for dir in path.ancestors() {
