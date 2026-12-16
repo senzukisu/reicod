@@ -13,9 +13,12 @@ use gpui::{
     MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollEvent, ShapedLine, Style,
     TextRun, UTF16Selection, UnderlineStyle, Window,
 };
-use reicod_editor::{Buffer, EditorState};
+use reicod_editor::search::{self, Search};
+use reicod_editor::{Buffer, EditorState, SearchQuery};
 use reicod_syntax::Syntax;
 use reicod_ui::theme;
+
+use crate::find_bar::FindBar;
 
 actions!(
     editor,
@@ -55,6 +58,8 @@ actions!(
         Cut,
         Paste,
         Save,
+        Find,
+        FindAndReplace,
     ]
 );
 
@@ -77,6 +82,20 @@ pub struct EditorView {
     selecting: bool,
     layout: Option<LayoutSnapshot>,
     syntax: Option<Syntax>,
+    find_bar: Option<Entity<FindBar>>,
+    search: SearchState,
+}
+
+/// Find results, recomputed when the query or the text changes.
+#[derive(Default)]
+pub struct SearchState {
+    query: SearchQuery,
+    search: Option<Search>,
+    pub matches: Vec<Range<usize>>,
+    /// The match the cursor is on.
+    pub active: Option<usize>,
+    pub error: Option<String>,
+    version: Option<u64>,
 }
 
 /// Last frame's layout, used for mouse hit-testing and IME candidate placement.
@@ -108,6 +127,164 @@ impl EditorView {
             autoscroll: false,
             selecting: false,
             layout: None,
+            find_bar: None,
+            search: SearchState::default(),
+        }
+    }
+
+    pub fn search_state(&self) -> &SearchState {
+        &self.search
+    }
+
+    pub fn set_search_query(&mut self, query: SearchQuery, cx: &mut Context<Self>) {
+        if query == self.search.query && self.search.version.is_some() {
+            return;
+        }
+        match query.build() {
+            Ok(search) => {
+                self.search.search = search;
+                self.search.error = None;
+            }
+            Err(err) => {
+                self.search.search = None;
+                self.search.error = Some(err.to_string());
+            }
+        }
+        self.search.query = query;
+        self.search.version = None;
+        self.refresh_search();
+        cx.notify();
+    }
+
+    fn refresh_search(&mut self) {
+        let version = self.state.buffer().version();
+        if self.search.version == Some(version) {
+            return;
+        }
+        self.search.version = Some(version);
+        self.search.matches = match (&self.search.search, self.find_bar.is_some()) {
+            (Some(search), true) => search.find_all(self.state.buffer().rope()),
+            _ => Vec::new(),
+        };
+        self.update_active_match();
+    }
+
+    fn update_active_match(&mut self) {
+        let selection = self.state.selection().range();
+        self.search.active = self.search.matches.iter().position(|m| *m == selection);
+    }
+
+    /// Selects the next (or previous) match from the cursor. With `from_start`
+    /// it searches from the selection start, so typing keeps the current match.
+    pub fn select_match(
+        &mut self,
+        forward: bool,
+        from_start: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.refresh_search();
+        let selection = self.state.selection().range();
+        let ix = if forward {
+            let from = if from_start {
+                selection.start
+            } else {
+                selection.end.max(selection.start + 1)
+            };
+            search::next_match(&self.search.matches, from)
+        } else {
+            search::prev_match(&self.search.matches, selection.start)
+        };
+        if let Some(ix) = ix {
+            let range = self.search.matches[ix].clone();
+            self.update_state(window, cx, |s| s.select_range(range));
+            self.search.active = Some(ix);
+        }
+    }
+
+    /// Replaces the current match (if the cursor is on one) and moves to the next.
+    pub fn replace_next(
+        &mut self,
+        replace_with: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.refresh_search();
+        self.update_active_match();
+        if let (Some(ix), Some(search)) = (self.search.active, self.search.search.clone()) {
+            let range = self.search.matches[ix].clone();
+            let matched = self.state.buffer().slice_to_string(range.clone());
+            let text = search.replacement(&matched, replace_with);
+            self.update_state(window, cx, |s| s.replace_ranges(&[(range, text)]));
+            self.refresh_search();
+        }
+        self.select_match(true, true, window, cx);
+    }
+
+    pub fn replace_all(
+        &mut self,
+        replace_with: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> usize {
+        self.refresh_search();
+        let Some(search) = self.search.search.clone() else {
+            return 0;
+        };
+        let buffer = self.state.buffer();
+        let edits: Vec<_> = self
+            .search
+            .matches
+            .iter()
+            .map(|range| {
+                let matched = buffer.slice_to_string(range.clone());
+                (range.clone(), search.replacement(&matched, replace_with))
+            })
+            .collect();
+        let count = edits.len();
+        if count > 0 {
+            self.update_state(window, cx, |s| s.replace_ranges(&edits));
+            self.refresh_search();
+        }
+        count
+    }
+
+    fn deploy_find(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let selected = self.state.selected_text();
+        let prefill = (!selected.is_empty() && !selected.contains('\n')).then_some(selected);
+        let editor = cx.entity().downgrade();
+        let bar = self
+            .find_bar
+            .get_or_insert_with(|| cx.new(|cx| FindBar::new(editor, window, cx)))
+            .clone();
+        bar.update(cx, |bar, cx| bar.show(prefill, replace, window, cx));
+        let query = bar.read(cx).query(cx);
+        self.search.version = None;
+        self.set_search_query(query, cx);
+        self.select_match(true, true, window, cx);
+        cx.notify();
+    }
+
+    fn find(&mut self, _: &Find, window: &mut Window, cx: &mut Context<Self>) {
+        self.deploy_find(false, window, cx);
+    }
+
+    fn find_and_replace(
+        &mut self,
+        _: &FindAndReplace,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.deploy_find(true, window, cx);
+    }
+
+    pub fn close_find_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.find_bar.take().is_some() {
+            self.search.matches.clear();
+            self.search.active = None;
+            self.search.version = None;
+            self.focus_handle.focus(window, cx);
+            cx.notify();
         }
     }
 
@@ -468,12 +645,15 @@ impl Render for EditorView {
         }
         let tab_size = crate::settings::get(cx).tab_size(self.language_name());
         self.state.set_tab_size(tab_size);
+        self.refresh_search();
         let theme = theme(cx);
-        gpui::div()
+        let editor = gpui::div()
             .id("editor")
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus_handle)
-            .size_full()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .bg(theme.editor_background)
             .cursor(CursorStyle::IBeam)
             .on_action(cx.listener(Self::move_left))
@@ -518,7 +698,16 @@ impl Render for EditorView {
             .on_scroll(cx.listener(Self::on_scroll))
             .child(EditorElement {
                 editor: cx.entity(),
-            })
+            });
+        // find actions sit here so Ctrl+F/H work from the find bar too
+        gpui::div()
+            .on_action(cx.listener(Self::find))
+            .on_action(cx.listener(Self::find_and_replace))
+            .size_full()
+            .flex()
+            .flex_col()
+            .children(self.find_bar.clone())
+            .child(editor)
     }
 }
 
@@ -534,6 +723,7 @@ struct PrepaintState {
     lines: Vec<ShapedLine>,
     line_numbers: Vec<(ShapedLine, Pixels)>,
     selections: Vec<PaintQuad>,
+    search_matches: Vec<PaintQuad>,
     active_line: Option<PaintQuad>,
     cursor: Option<PaintQuad>,
 }
@@ -642,6 +832,9 @@ impl Element for EditorElement {
         let mut lines = Vec::with_capacity(last_line - first_line);
         let mut line_numbers = Vec::with_capacity(last_line - first_line);
         let mut selections = Vec::new();
+        let mut search_matches = Vec::new();
+        let matches = &editor.search.matches;
+        let mut next_match = matches.partition_point(|m| m.end <= buffer.line_to_char(first_line));
         let mut cursor_x = px(0.);
 
         for line in first_line..last_line {
@@ -710,6 +903,28 @@ impl Element for EditorElement {
                 ));
             }
 
+            // find results on this line (a regex match can span lines)
+            while let Some(m) = matches.get(next_match) {
+                if m.start >= line_end_with_newline {
+                    break;
+                }
+                let sc = m.start.saturating_sub(line_start).min(line_len);
+                let ec = (m.end.max(line_start) - line_start).min(line_len);
+                let x0 = shaped.x_for_index(char_to_byte(&text, sc));
+                let x1 = shaped.x_for_index(char_to_byte(&text, ec)).max(x0 + px(2.));
+                search_matches.push(gpui::fill(
+                    Bounds::from_corners(
+                        point(text_bounds.left() + x0 - scroll.x, y),
+                        point(text_bounds.left() + x1 - scroll.x, y + line_height),
+                    ),
+                    theme.search_match,
+                ));
+                if m.end > line_start + line_len + 1 {
+                    break; // continues on the next line
+                }
+                next_match += 1;
+            }
+
             if line == cursor_line {
                 cursor_x = shaped.x_for_index(char_to_byte(&text, cursor_col));
             }
@@ -765,7 +980,7 @@ impl Element for EditorElement {
         // selections were computed with the old scroll.x
         let dx = editor.scroll.x - scroll.x;
         if dx != px(0.) {
-            for q in &mut selections {
+            for q in selections.iter_mut().chain(&mut search_matches) {
                 q.bounds.origin.x += dx;
             }
         }
@@ -778,6 +993,7 @@ impl Element for EditorElement {
             lines,
             line_numbers,
             selections,
+            search_matches,
             active_line,
             cursor,
         }
@@ -828,6 +1044,9 @@ impl Element for EditorElement {
                     bounds: text_bounds,
                 }),
                 |window| {
+                    for q in prepaint.search_matches.drain(..) {
+                        window.paint_quad(q);
+                    }
                     for q in prepaint.selections.drain(..) {
                         window.paint_quad(q);
                     }

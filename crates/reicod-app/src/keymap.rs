@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use crate::editor_view::{self as editor, KEY_CONTEXT as EDITOR};
 use crate::file_tree_panel::{self as tree, KEY_CONTEXT as TREE};
+use crate::find_bar::{self as find, KEY_CONTEXT as FIND, REPLACE_CONTEXT as REPLACE};
 use crate::pane::{self, KEY_CONTEXT as PANE};
 use crate::picker::{self, KEY_CONTEXT as PICKER};
 use crate::text_input::KEY_CONTEXT as TEXT_INPUT;
@@ -41,6 +42,28 @@ pub fn bind_keys(cx: &mut App) {
         ("down", Box::new(picker::SelectNext), Some(PICKER)),
         ("enter", Box::new(picker::Confirm), Some(PICKER)),
         ("escape", Box::new(picker::Dismiss), Some(PICKER)),
+        ("secondary-f", Box::new(editor::Find), Some(EDITOR)),
+        (
+            "secondary-h",
+            Box::new(editor::FindAndReplace),
+            Some(EDITOR),
+        ),
+        ("secondary-f", Box::new(editor::Find), Some(FIND)),
+        ("secondary-h", Box::new(editor::FindAndReplace), Some(FIND)),
+        ("enter", Box::new(find::SelectNextMatch), Some(FIND)),
+        ("shift-enter", Box::new(find::SelectPrevMatch), Some(FIND)),
+        ("f3", Box::new(find::SelectNextMatch), Some(FIND)),
+        ("shift-f3", Box::new(find::SelectPrevMatch), Some(FIND)),
+        ("escape", Box::new(find::CloseFindBar), Some(FIND)),
+        ("alt-c", Box::new(find::ToggleCaseSensitive), Some(FIND)),
+        ("alt-w", Box::new(find::ToggleWholeWord), Some(FIND)),
+        ("alt-r", Box::new(find::ToggleRegex), Some(FIND)),
+        ("enter", Box::new(find::ReplaceNext), Some(REPLACE)),
+        (
+            "secondary-alt-enter",
+            Box::new(find::ReplaceAll),
+            Some(FIND),
+        ),
         ("secondary-w", Box::new(pane::CloseActiveItem), Some(PANE)),
         ("ctrl-tab", Box::new(pane::ActivateNextItem), Some(PANE)),
         (

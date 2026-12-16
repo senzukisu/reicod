@@ -50,6 +50,8 @@ fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Отменить", Box::new(editor::Undo)),
         ("Повторить", Box::new(editor::Redo)),
         ("Выделить всё", Box::new(editor::SelectAll)),
+        ("Найти", Box::new(editor::Find)),
+        ("Найти и заменить", Box::new(editor::FindAndReplace)),
         ("Дерево файлов", Box::new(FocusFileTree)),
         ("Обновить дерево файлов", Box::new(RefreshFileTree)),
         ("Настройки", Box::new(OpenSettings)),

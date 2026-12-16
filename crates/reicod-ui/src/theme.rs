@@ -25,6 +25,8 @@ pub struct Theme {
     pub cursor: Hsla,
     pub selection: Hsla,
     pub active_line: Hsla,
+    /// Find results; the current one is drawn on top with the selection color.
+    pub search_match: Hsla,
     pub line_number: Hsla,
     pub line_number_active: Hsla,
 
@@ -87,6 +89,10 @@ impl Theme {
                 ..c(0x74ade8)
             },
             active_line: c(0x22252d),
+            search_match: Hsla {
+                a: 0.30,
+                ..c(0xe5c07b)
+            },
             line_number: c(0x4e5463),
             line_number_active: c(0xa9afbc),
             syntax: vec![
@@ -144,6 +150,10 @@ impl Theme {
                 ..c(0x0969da)
             },
             active_line: c(0xf0f0f2),
+            search_match: Hsla {
+                a: 0.40,
+                ..c(0xf2cc60)
+            },
             line_number: c(0xb0b5bd),
             line_number_active: c(0x57606a),
             syntax: vec![

@@ -48,6 +48,17 @@ impl TextInput {
         self.state.text()
     }
 
+    /// Replaces the text and selects all of it.
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        let text: String = text.chars().filter(|c| *c != '\n' && *c != '\r').collect();
+        if text != self.text() {
+            self.state = EditorState::from_text(&text);
+            cx.emit(TextInputEvent::Changed);
+        }
+        self.state.select_all();
+        cx.notify();
+    }
+
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         if !self.text().is_empty() {
             self.state = EditorState::from_text("");

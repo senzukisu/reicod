@@ -2,9 +2,11 @@
 
 pub mod buffer;
 pub mod history;
+pub mod search;
 pub mod selection;
 pub mod state;
 
 pub use buffer::{Buffer, BufferError, LineEnding, TextEdit};
+pub use search::SearchQuery;
 pub use selection::Selection;
 pub use state::EditorState;

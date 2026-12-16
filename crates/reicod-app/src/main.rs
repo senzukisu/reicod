@@ -3,6 +3,7 @@
 
 mod editor_view;
 mod file_tree_panel;
+mod find_bar;
 mod keymap;
 mod languages;
 mod pane;

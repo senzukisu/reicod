@@ -94,6 +94,14 @@ impl EditorState {
         self.end_group();
     }
 
+    /// Selects `range`, with the cursor at its end.
+    pub fn select_range(&mut self, range: Range<usize>) {
+        let range = self.clamp(range);
+        self.selection = Selection::new(range.start, range.end);
+        self.goal_column = None;
+        self.end_group();
+    }
+
     pub fn select_all(&mut self) {
         self.selection = Selection::new(0, self.buffer.len_chars());
         self.goal_column = None;
@@ -318,6 +326,30 @@ impl EditorState {
             self.delete_range(self.selection.range());
             text
         }
+    }
+
+    /// Replaces several ranges as one undo step. Ranges must be sorted and
+    /// must not overlap. The cursor ends up after the first replacement.
+    pub fn replace_ranges(&mut self, edits: &[(Range<usize>, String)]) {
+        let Some((first, first_text)) = edits.first() else {
+            return;
+        };
+        let cursor = first.start + normalize(first_text).chars().count();
+        self.marked = None;
+        self.history.break_group();
+        // back to front, so earlier ranges stay valid
+        for (n, (range, text)) in edits.iter().enumerate().rev() {
+            let range = self.clamp(range.clone());
+            let text = normalize(text);
+            self.edit(
+                range,
+                &text,
+                Selection::cursor(cursor),
+                n + 1 != edits.len(),
+            );
+        }
+        self.selection = Selection::cursor(cursor.min(self.buffer.len_chars()));
+        self.end_group();
     }
 
     pub fn undo(&mut self) -> bool {
@@ -764,5 +796,29 @@ mod tests {
         assert_eq!(s.cursor(), 3);
         s.undo();
         assert_eq!(s.text(), "");
+    }
+
+    #[test]
+    fn replace_ranges_is_one_undo_step() {
+        let mut state = EditorState::from_text("a b a b a");
+        state.replace_ranges(&[
+            (0..1, "xx".into()),
+            (4..5, "xx".into()),
+            (8..9, "xx".into()),
+        ]);
+        assert_eq!(state.text(), "xx b xx b xx");
+        assert_eq!(state.cursor(), 2);
+        assert!(state.undo());
+        assert_eq!(state.text(), "a b a b a");
+        assert!(state.redo());
+        assert_eq!(state.text(), "xx b xx b xx");
+    }
+
+    #[test]
+    fn select_range_puts_cursor_at_end() {
+        let mut state = EditorState::from_text("hello world");
+        state.select_range(6..11);
+        assert_eq!(state.selected_text(), "world");
+        assert_eq!(state.cursor(), 11);
     }
 }
