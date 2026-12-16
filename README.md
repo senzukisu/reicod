@@ -197,7 +197,7 @@ The full list is in [docs/keymap.md](docs/keymap.md).
 | ✅ | **0.1** | Window, file tree, editor, IME |
 | ✅ | **0.2** | Highlighting, tabs, splits, palette, find & replace, terminal, settings |
 | ✅ | **0.2.2** | Installer, auto-updates, English UI, GitHub sign-in, git switcher, keymap presets |
-| 🔜 | **0.3** | **Notes:** vault, live preview, `[[wiki links]]`, backlinks, tags |
+| 🔜 | **0.3** | **Notes:** vault, live preview, `[[wiki links]]`, backlinks, tags. *Open with ReiCod* in the Explorer right-click menu, for folders and files, turned on in the installer or in Settings |
 | | 0.4 | Links from notes into code that survive refactors, one search for both |
 | | 0.5 | TODOs as tasks, a note per branch, daily notes, sync through git |
 | | 0.6 | Templates, `/` commands, quick note, **custom themes** |
