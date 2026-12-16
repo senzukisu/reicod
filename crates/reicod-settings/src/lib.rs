@@ -100,6 +100,8 @@ pub struct GitSettings {
     pub worktree_button: bool,
     /// Marks next to lines changed since the last commit.
     pub gutter: bool,
+    /// Who changed the cursor line and when, at its end.
+    pub inline_blame: bool,
 }
 
 impl Default for GeneralSettings {
@@ -144,6 +146,7 @@ impl Default for GitSettings {
             branch_button: true,
             worktree_button: true,
             gutter: true,
+            inline_blame: true,
         }
     }
 }
@@ -617,6 +620,7 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 # branch_button = true
 # worktree_button = true
 # gutter = true             # полоски у изменённых строк
+# inline_blame = true       # кто и когда менял строку с курсором
 
 # Свои настройки для языка:
 # [languages.Rust]

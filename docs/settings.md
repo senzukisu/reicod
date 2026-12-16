@@ -69,6 +69,7 @@ account_button = true
 branch_button = true
 worktree_button = true
 gutter = true               # marks next to lines changed since the last commit
+inline_blame = true         # who changed the cursor line and when, at its end
 
 [languages.Python]
 tab_size = 4

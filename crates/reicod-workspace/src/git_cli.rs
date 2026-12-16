@@ -76,6 +76,95 @@ fn git(root: &Path, args: &[&str]) -> Result<String, GitError> {
     }
 }
 
+/// Who last changed a line, from `git blame`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Blame {
+    pub author: String,
+    /// Unix seconds.
+    pub time: i64,
+    pub summary: String,
+    /// The line isn't committed yet.
+    pub uncommitted: bool,
+}
+
+/// Blames one 0-based line of `file` as it is now: `contents` is the unsaved
+/// text, so line numbers match the editor even before saving.
+pub fn blame_line(file: &Path, line: usize, contents: &str) -> Result<Blame, GitError> {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let dir = file.parent().unwrap_or(Path::new("."));
+    let name = file.file_name().unwrap_or_default();
+    let range = format!("{0},{0}", line + 1);
+    let mut command = Command::new("git");
+    command
+        .arg("-C")
+        .arg(dir)
+        .args([
+            "blame",
+            "--porcelain",
+            "-L",
+            &range,
+            "--contents",
+            "-",
+            "--",
+        ])
+        .arg(name)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = command.spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        // git may stop reading early; a broken pipe isn't an error here
+        let _ = stdin.write_all(contents.as_bytes());
+    }
+    let output = child.wait_with_output()?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(GitError(
+            stderr
+                .lines()
+                .next()
+                .unwrap_or("git blame failed")
+                .trim()
+                .to_owned(),
+        ));
+    }
+    parse_blame(&String::from_utf8_lossy(&output.stdout))
+        .ok_or_else(|| GitError("git blame: unexpected output".to_owned()))
+}
+
+/// Reads the first entry of `git blame --porcelain`.
+pub fn parse_blame(porcelain: &str) -> Option<Blame> {
+    let mut lines = porcelain.lines();
+    let hash = lines.next()?.split(' ').next()?;
+    let mut blame = Blame {
+        author: String::new(),
+        time: 0,
+        summary: String::new(),
+        uncommitted: hash.chars().all(|c| c == '0'),
+    };
+    for line in lines {
+        if line.starts_with('\t') {
+            break;
+        }
+        if let Some(author) = line.strip_prefix("author ") {
+            blame.author = author.to_owned();
+        } else if let Some(time) = line.strip_prefix("author-time ") {
+            blame.time = time.trim().parse().unwrap_or(0);
+        } else if let Some(summary) = line.strip_prefix("summary ") {
+            blame.summary = summary.to_owned();
+        }
+    }
+    Some(blame)
+}
+
 /// The file as it is in the last commit; `None` if it isn't in git.
 pub fn head_text(file: &Path) -> Option<String> {
     let dir = file.parent()?;
@@ -200,6 +289,22 @@ pub fn add_worktree(root: &Path, name: &str) -> Result<PathBuf, GitError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_blame() {
+        let out = "1c2b3a4d 3 3 1\nauthor Senzuki\nauthor-mail <x>\nauthor-time 1765000000\nauthor-tz +0300\nsummary Notes: wiki links\nfilename a.md\n\tthe line\n";
+        let b = parse_blame(out).unwrap();
+        assert_eq!(b.author, "Senzuki");
+        assert_eq!(b.time, 1765000000);
+        assert_eq!(b.summary, "Notes: wiki links");
+        assert!(!b.uncommitted);
+        let mine = parse_blame(
+            "0000000000000000000000000000000000000000 1 1 1\nauthor Not Committed Yet\n\tx\n",
+        )
+        .unwrap();
+        assert!(mine.uncommitted);
+        assert!(parse_blame("").is_none());
+    }
     use std::fs;
 
     fn repo(name: &str) -> Option<PathBuf> {

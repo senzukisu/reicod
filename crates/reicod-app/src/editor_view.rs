@@ -129,7 +129,13 @@ pub struct EditorView {
     hunks_version: Option<(u64, bool)>,
     _git_base: Option<Task<()>>,
     completion: Option<Completion>,
+    /// Inline blame for (line, buffer version); `None` inside while loading or on failure.
+    blame: Option<((usize, u64), Option<reicod_workspace::git_cli::Blame>)>,
+    _blame: Option<Task<()>>,
 }
+
+/// How long the cursor rests on a line before it is blamed.
+const BLAME_DELAY: Duration = Duration::from_millis(400);
 
 /// Files longer than this get no gutter: diffing them on every key isn't free.
 const MAX_GUTTER_LINES: usize = 20_000;
@@ -206,6 +212,8 @@ impl EditorView {
             hunks_version: None,
             _git_base: None,
             completion: None,
+            blame: None,
+            _blame: None,
         }
         .with_git_base(cx)
     }
@@ -227,6 +235,63 @@ impl EditorView {
                 cx.notify();
             });
         }));
+    }
+
+    /// Asks git who changed the cursor line once the cursor rests there.
+    fn refresh_blame(&mut self, cx: &mut Context<Self>) {
+        let on = crate::settings::get(cx).git.inline_blame;
+        let Some(path) = self
+            .path()
+            .filter(|_| on && self.focused && self.git_base.is_some())
+        else {
+            self.blame = None;
+            self._blame = None;
+            return;
+        };
+        let buffer = self.state.buffer();
+        let key = (buffer.char_to_line(self.state.cursor()), buffer.version());
+        if self.blame.as_ref().is_some_and(|(k, _)| *k == key) {
+            return;
+        }
+        self.blame = Some((key, None));
+        let text = buffer.to_file_text();
+        self._blame = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(BLAME_DELAY).await;
+            let blame = cx
+                .background_spawn(async move {
+                    reicod_workspace::git_cli::blame_line(&path, key.0, &text).ok()
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.blame.as_ref().is_some_and(|(k, _)| *k == key) {
+                    this.blame = Some((key, blame));
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    /// "Senzuki, 3 days ago • Fix the parser", for the end of the cursor line.
+    fn blame_text(&self) -> Option<String> {
+        let ((line, version), blame) = self.blame.as_ref()?;
+        let blame = blame.as_ref()?;
+        let buffer = self.state.buffer();
+        if *version != buffer.version() || *line != buffer.char_to_line(self.state.cursor()) {
+            return None;
+        }
+        if blame.uncommitted {
+            return Some(crate::i18n::t("Вы • не в коммите", "You • not committed yet").to_owned());
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        let summary: String = blame.summary.chars().take(80).collect();
+        Some(format!(
+            "{}, {} • {}",
+            blame.author,
+            relative_time(now - blame.time),
+            summary
+        ))
     }
 
     /// Recomputes the gutter if the text changed since last time.
@@ -983,6 +1048,7 @@ impl Render for EditorView {
         }
         self.focused = focused;
         self.refresh_hunks(cx);
+        self.refresh_blame(cx);
         if let Some(syntax) = &mut self.syntax {
             syntax.sync(self.state.buffer());
         }
@@ -1123,6 +1189,41 @@ impl EditorView {
     }
 }
 
+/// "just now", "5 minutes ago", "3 days ago", "2 years ago".
+fn relative_time(secs: i64) -> String {
+    use crate::i18n::is_ru;
+    let secs = secs.max(0);
+    let (n, unit) = match secs {
+        0..60 => return crate::i18n::t("только что", "just now").to_owned(),
+        60..3600 => (secs / 60, 0),
+        3600..86_400 => (secs / 3600, 1),
+        86_400..2_592_000 => (secs / 86_400, 2),
+        2_592_000..31_536_000 => (secs / 2_592_000, 3),
+        _ => (secs / 31_536_000, 4),
+    };
+    if is_ru() {
+        let forms = [
+            ["минуту", "минуты", "минут"],
+            ["час", "часа", "часов"],
+            ["день", "дня", "дней"],
+            ["месяц", "месяца", "месяцев"],
+            ["год", "года", "лет"],
+        ][unit];
+        let (a, b) = (n % 10, n % 100);
+        let form = if a == 1 && b != 11 {
+            forms[0]
+        } else if (2..=4).contains(&a) && !(12..=14).contains(&b) {
+            forms[1]
+        } else {
+            forms[2]
+        };
+        format!("{n} {form} назад")
+    } else {
+        let word = ["minute", "hour", "day", "month", "year"][unit];
+        format!("{n} {word}{} ago", if n == 1 { "" } else { "s" })
+    }
+}
+
 struct EditorElement {
     editor: Entity<EditorView>,
 }
@@ -1138,6 +1239,7 @@ struct PrepaintState {
     search_matches: Vec<PaintQuad>,
     active_line: Option<PaintQuad>,
     gutter_marks: Vec<PaintQuad>,
+    blame: Option<(ShapedLine, Point<Pixels>)>,
     cursor: Option<PaintQuad>,
 }
 
@@ -1388,6 +1490,25 @@ impl Element for EditorElement {
             lines.push(shaped);
         }
 
+        // inline blame, a few spaces after the end of the cursor line
+        let blame = editor.blame_text().and_then(|text| {
+            let line = buffer.char_to_line(state.cursor());
+            let shaped = lines.get(line.checked_sub(first_line)?)?;
+            let x = text_bounds.left() + shaped.width + digit_width * 4.;
+            let y = text_bounds.top() + line_height * line as f32;
+            let color = Hsla {
+                a: 0.6,
+                ..theme.text_muted
+            };
+            let shaped = text_system.shape_line(
+                text.clone().into(),
+                font_size,
+                &[run(text.len(), color)],
+                None,
+            );
+            Some((shaped, point(x, y)))
+        });
+
         if editor.autoscroll {
             let margin = digit_width * 4.;
             let width = text_bounds.size.width;
@@ -1468,6 +1589,7 @@ impl Element for EditorElement {
         }
 
         PrepaintState {
+            blame,
             gutter_marks,
             line_height,
             text_bounds,
@@ -1541,6 +1663,17 @@ impl Element for EditorElement {
                             - scroll.y;
                         let origin = point(text_bounds.left() - scroll.x, y);
                         let _ = line.paint(
+                            origin,
+                            line_height,
+                            gpui::TextAlign::Left,
+                            None,
+                            window,
+                            cx,
+                        );
+                    }
+                    if let Some((blame, at)) = prepaint.blame.take() {
+                        let origin = point(at.x - scroll.x, at.y - scroll.y);
+                        let _ = blame.paint(
                             origin,
                             line_height,
                             gpui::TextAlign::Left,

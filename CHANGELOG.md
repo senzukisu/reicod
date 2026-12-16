@@ -20,6 +20,8 @@ is one version: 0.3, 0.4 and so on. 0.2.2 is the last patch-style version.
 - New note (Ctrl+Alt+N) and notes by tag (Ctrl+Alt+T), nested tags like `#work/rust`.
 - **Git gutter:** a green bar for new lines, blue for changed, a red notch where lines
   were deleted, compared with the last commit.
+- **Inline blame:** at the end of the cursor line, who changed it, when, and the commit
+  message. It follows unsaved edits too.
 - **"Open with ReiCod" in the Explorer menu** for folders, the empty space in a folder,
   and files. A checkbox in the installer, switches in Settings → General; the
   uninstaller removes it.

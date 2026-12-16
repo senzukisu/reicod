@@ -65,6 +65,7 @@ account_button = true
 branch_button = true
 worktree_button = true
 gutter = true               # полоски у строк, изменённых с последнего коммита
+inline_blame = true         # кто и когда менял строку с курсором, в её конце
 
 [languages.Python]
 tab_size = 4

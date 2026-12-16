@@ -602,16 +602,15 @@ impl SettingsWindow {
                     .description(t(
                         "Зелёная полоска — новые строки, синяя — изменённые, красная засечка — удалённые. По сравнению с последним коммитом.",
                         "Green: new lines, blue: changed, a red notch: deleted. Compared with the last commit.",
+                    )),
+                    Row::new(
+                        t("Автор строки", "Inline blame"),
+                        toggle("inline-blame".into(), s.git.inline_blame, path(&["git", "inline_blame"]), cx),
+                    )
+                    .description(t(
+                        "В конце строки с курсором: кто и когда её менял и в каком коммите.",
+                        "At the end of the cursor line: who changed it, when, and in which commit.",
                     ))],
-                },
-                Section {
-                    title: t("Скоро", "Coming soon").into(),
-                    rows: vec![
-                        Row::new(t("Автор строки", "Inline blame"), div()).description(t(
-                            "Кто и когда менял строку с курсором. Версия 0.3.",
-                            "Who changed the cursor line and when. Version 0.3.",
-                        )),
-                    ],
                 },
             ],
         }
