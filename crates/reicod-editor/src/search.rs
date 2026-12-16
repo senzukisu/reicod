@@ -90,20 +90,28 @@ impl Search {
 }
 
 /// Index of the first match at or after `pos`, wrapping to the start.
-pub fn next_match(matches: &[Range<usize>], pos: usize) -> Option<usize> {
-    if matches.is_empty() {
-        return None;
-    }
-    Some(matches.partition_point(|m| m.start < pos) % matches.len())
-}
-
-/// Index of the last match that starts before `pos`, wrapping to the end.
-pub fn prev_match(matches: &[Range<usize>], pos: usize) -> Option<usize> {
+/// With `wrap` off there's nothing after the last match.
+pub fn next_match(matches: &[Range<usize>], pos: usize, wrap: bool) -> Option<usize> {
     if matches.is_empty() {
         return None;
     }
     let ix = matches.partition_point(|m| m.start < pos);
-    Some(if ix == 0 { matches.len() - 1 } else { ix - 1 })
+    if ix == matches.len() && !wrap {
+        return None;
+    }
+    Some(ix % matches.len())
+}
+
+/// Index of the last match that starts before `pos`, wrapping to the end.
+pub fn prev_match(matches: &[Range<usize>], pos: usize, wrap: bool) -> Option<usize> {
+    if matches.is_empty() {
+        return None;
+    }
+    match matches.partition_point(|m| m.start < pos) {
+        0 if wrap => Some(matches.len() - 1),
+        0 => None,
+        ix => Some(ix - 1),
+    }
 }
 
 #[cfg(test)]
@@ -183,11 +191,15 @@ mod tests {
     #[test]
     fn next_and_prev_wrap() {
         let m = vec![2..3, 5..6, 9..10];
-        assert_eq!(next_match(&m, 0), Some(0));
-        assert_eq!(next_match(&m, 3), Some(1));
-        assert_eq!(next_match(&m, 10), Some(0));
-        assert_eq!(prev_match(&m, 5), Some(0));
-        assert_eq!(prev_match(&m, 2), Some(2));
-        assert_eq!(next_match(&[], 0), None);
+        assert_eq!(next_match(&m, 0, true), Some(0));
+        assert_eq!(next_match(&m, 3, true), Some(1));
+        assert_eq!(next_match(&m, 10, true), Some(0));
+        assert_eq!(prev_match(&m, 5, true), Some(0));
+        assert_eq!(prev_match(&m, 2, true), Some(2));
+        // without wrapping the ends are ends
+        assert_eq!(next_match(&m, 10, false), None);
+        assert_eq!(prev_match(&m, 0, false), None);
+        assert_eq!(next_match(&m, 3, false), Some(1));
+        assert_eq!(next_match(&[], 0, true), None);
     }
 }

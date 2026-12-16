@@ -701,6 +701,8 @@ impl TitleBar {
 impl Render for TitleBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx).clone();
+        let settings = crate::settings::get(cx);
+        let (layout, git) = (settings.layout.clone(), settings.git.clone());
         // leave room for the traffic lights on macOS
         let left = if cfg!(target_os = "macos") { 80. } else { 6. };
 
@@ -716,41 +718,50 @@ impl Render for TitleBar {
             .border_b_1()
             .border_color(theme.border)
             .child(self.render_menu_bar(cx))
-            .when_some(self.project.clone(), |bar, project| {
-                bar.child(
-                    button("project", cx)
-                        .ml_1()
-                        .text_color(theme.text)
-                        .child(project)
-                        .on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(ws::OpenFolder), cx)
-                        }),
-                )
-            })
+            .when_some(
+                self.project.clone().filter(|_| layout.project_button),
+                |bar, project| {
+                    bar.child(
+                        button("project", cx)
+                            .ml_1()
+                            .text_color(theme.text)
+                            .child(project)
+                            .on_click(|_, window, cx| {
+                                window.dispatch_action(Box::new(ws::OpenFolder), cx)
+                            }),
+                    )
+                },
+            )
             .when_some(self.branch.clone(), |bar, branch| {
                 let worktree = self
                     .worktree
                     .clone()
                     .unwrap_or_else(|| t("основной", "main").into());
-                bar.child(
-                    button("worktree", cx)
-                        .gap_1()
-                        .child(div().text_xs().child("▣"))
-                        .child(worktree)
-                        .on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(ws::SwitchWorktree), cx)
-                        }),
-                )
-                .child(div().text_color(theme.border).child("/"))
-                .child(
-                    button("branch", cx)
-                        .gap_1()
-                        .child("⎇")
-                        .child(branch)
-                        .on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(ws::SwitchBranch), cx)
-                        }),
-                )
+                bar.when(git.worktree_button, |bar| {
+                    bar.child(
+                        button("worktree", cx)
+                            .gap_1()
+                            .child(div().text_xs().child("▣"))
+                            .child(worktree)
+                            .on_click(|_, window, cx| {
+                                window.dispatch_action(Box::new(ws::SwitchWorktree), cx)
+                            }),
+                    )
+                })
+                .when(git.worktree_button && git.branch_button, |bar| {
+                    bar.child(div().text_color(theme.border).child("/"))
+                })
+                .when(git.branch_button, |bar| {
+                    bar.child(
+                        button("branch", cx)
+                            .gap_1()
+                            .child("⎇")
+                            .child(branch)
+                            .on_click(|_, window, cx| {
+                                window.dispatch_action(Box::new(ws::SwitchBranch), cx)
+                            }),
+                    )
+                })
             })
             .child(
                 div()
@@ -765,7 +776,9 @@ impl Render for TitleBar {
                     }),
             )
             .children(self.render_update(cx))
-            .child(self.render_account_button(cx))
+            .when(layout.account_button, |bar| {
+                bar.child(self.render_account_button(cx))
+            })
             .when(!cfg!(target_os = "macos"), |bar| {
                 bar.child(window_buttons(window, cx))
             })

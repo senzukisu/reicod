@@ -57,13 +57,14 @@ impl FindBar {
         if let Some(editor) = editor.upgrade() {
             subscriptions.push(cx.observe(&editor, |_, _, cx| cx.notify()));
         }
+        let defaults = crate::settings::get(cx).search.clone();
         Self {
             editor,
             query,
             replace,
-            case_sensitive: false,
-            whole_word: false,
-            regex: false,
+            case_sensitive: defaults.case_sensitive,
+            whole_word: defaults.whole_word,
+            regex: defaults.regex,
             show_replace: false,
             _subscriptions: subscriptions,
         }
@@ -93,9 +94,13 @@ impl FindBar {
     }
 
     pub fn query(&self, cx: &App) -> SearchQuery {
+        let text = self.query.read(cx).text();
+        // smartcase: a capital letter in the query means "match case"
+        let smart =
+            crate::settings::get(cx).search.smartcase && text.chars().any(char::is_uppercase);
         SearchQuery {
-            text: self.query.read(cx).text(),
-            case_sensitive: self.case_sensitive,
+            text,
+            case_sensitive: self.case_sensitive || smart,
             whole_word: self.whole_word,
             regex: self.regex,
         }

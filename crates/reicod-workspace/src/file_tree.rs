@@ -28,6 +28,7 @@ pub struct VisibleEntry {
 
 pub struct FileTree {
     root: Node,
+    show_ignored: bool,
 }
 
 impl FileTree {
@@ -44,8 +45,23 @@ impl FileTree {
             expanded: true,
             children: None,
         };
-        node.children = Some(read_dir_sorted(&node.path));
-        Ok(Self { root: node })
+        node.children = Some(read_dir_sorted(&node.path, false));
+        Ok(Self {
+            root: node,
+            show_ignored: false,
+        })
+    }
+
+    pub fn show_ignored(&self) -> bool {
+        self.show_ignored
+    }
+
+    /// Shows or hides what `.gitignore` hides; re-reads the open folders.
+    pub fn set_show_ignored(&mut self, show: bool) {
+        if self.show_ignored != show {
+            self.show_ignored = show;
+            self.refresh();
+        }
     }
 
     pub fn root_path(&self) -> &Path {
@@ -74,14 +90,14 @@ impl FileTree {
             }
             node.expanded = !node.expanded;
             if node.expanded && node.children.is_none() {
-                node.children = Some(read_dir_sorted(&node.path));
+                node.children = Some(read_dir_sorted(&node.path, self.show_ignored));
             }
         }
     }
 
     /// Re-reads loaded directories, keeping expanded state.
     pub fn refresh(&mut self) {
-        refresh_node(&mut self.root);
+        refresh_node(&mut self.root, self.show_ignored);
     }
 }
 
@@ -115,16 +131,16 @@ fn find_mut<'a>(node: &'a mut Node, path: &Path) -> Option<&'a mut Node> {
         .find_map(|child| find_mut(child, path))
 }
 
-fn refresh_node(node: &mut Node) {
+fn refresh_node(node: &mut Node, show_ignored: bool) {
     let Some(old_children) = node.children.take() else {
         return;
     };
-    let mut fresh = read_dir_sorted(&node.path);
+    let mut fresh = read_dir_sorted(&node.path, show_ignored);
     for child in &mut fresh {
         if let Some(old) = old_children.iter().find(|o| o.path == child.path) {
             child.expanded = old.expanded;
             child.children = old.children.clone();
-            refresh_node(child);
+            refresh_node(child, show_ignored);
         }
     }
     node.children = Some(fresh);
@@ -151,10 +167,13 @@ pub fn project_files(root: &Path, limit: usize) -> Vec<String> {
     files
 }
 
-fn read_dir_sorted(dir: &Path) -> Vec<Node> {
+fn read_dir_sorted(dir: &Path, show_ignored: bool) -> Vec<Node> {
     let walker = WalkBuilder::new(dir)
         .max_depth(Some(1))
         .hidden(false)
+        .git_ignore(!show_ignored)
+        .git_exclude(!show_ignored)
+        .ignore(!show_ignored)
         .require_git(false) // apply .gitignore outside of git repos too
         .filter_entry(|e| e.file_name() != ".git")
         .build();
@@ -247,6 +266,18 @@ mod tests {
             names(&tree),
             vec!["src", ".gitignore", "Cargo.toml", "README.md"]
         );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn can_show_ignored() {
+        let dir = temp_project("ignored");
+        let mut tree = FileTree::open(&dir).unwrap();
+        assert!(!names(&tree).contains(&"target".to_string()));
+        tree.set_show_ignored(true);
+        assert!(names(&tree).contains(&"target".to_string()));
+        tree.set_show_ignored(false);
+        assert!(!names(&tree).contains(&"target".to_string()));
         fs::remove_dir_all(&dir).unwrap();
     }
 

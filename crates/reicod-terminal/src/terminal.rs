@@ -32,6 +32,10 @@ pub struct TerminalOptions {
     pub working_directory: Option<PathBuf>,
     pub columns: u16,
     pub lines: u16,
+    /// Lines of history to keep.
+    pub scrollback: usize,
+    /// Cursor shape until a program sets its own.
+    pub cursor: CursorShape,
 }
 
 /// PowerShell 7 if installed, else Windows PowerShell; `$SHELL` elsewhere.
@@ -118,11 +122,19 @@ impl Terminal {
             columns: options.columns.max(2) as usize,
             lines: options.lines.max(1) as usize,
         };
-        let term = Arc::new(FairMutex::new(Term::new(
-            Config::default(),
-            &size,
-            listener.clone(),
-        )));
+        let config = Config {
+            scrolling_history: options.scrollback,
+            default_cursor_style: ansi::CursorStyle {
+                shape: match options.cursor {
+                    CursorShape::Beam => ansi::CursorShape::Beam,
+                    CursorShape::Underline => ansi::CursorShape::Underline,
+                    CursorShape::Block => ansi::CursorShape::Block,
+                },
+                blinking: false,
+            },
+            ..Config::default()
+        };
+        let term = Arc::new(FairMutex::new(Term::new(config, &size, listener.clone())));
 
         let (program, args) = options.shell.unwrap_or_else(default_shell);
         let pty_options = tty::Options {
@@ -430,6 +442,8 @@ mod tests {
                 working_directory: None,
                 columns: 40,
                 lines: 5,
+                scrollback: 1000,
+                cursor: CursorShape::Block,
             },
             move |event| {
                 let _ = tx.send(event);

@@ -237,6 +237,14 @@ impl Focusable for FileTreePanel {
 
 impl Render for FileTreePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let show_ignored = crate::settings::get(cx).files.show_ignored;
+        if let Some(tree) = &mut self.tree {
+            if tree.show_ignored() != show_ignored {
+                tree.set_show_ignored(show_ignored);
+                self.entries = tree.visible_entries();
+                self.selected = None;
+            }
+        }
         let theme = theme(cx);
         let header = self
             .root_name()

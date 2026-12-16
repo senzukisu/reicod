@@ -44,7 +44,9 @@ pub fn init(cx: &mut App) {
             _task: None,
         };
         // quietly, a few seconds after start
-        this.check(Duration::from_secs(4), cx);
+        if crate::settings::get(cx).general.check_for_updates {
+            this.check(Duration::from_secs(4), cx);
+        }
         this
     });
     cx.set_global(GlobalUpdater(updater));

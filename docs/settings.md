@@ -23,6 +23,11 @@ effect.
 ```toml
 theme = "dark"              # dark | light
 
+[general]
+autosave = "off"            # off | on_focus_change | after_delay
+autosave_delay_ms = 1000
+check_for_updates = true
+
 [ui]
 language = "en"             # en | ru; follows the system when missing
 keymap = "vscode"           # vscode | jetbrains | sublime
@@ -34,6 +39,35 @@ font_family = "JetBrains Mono"   # built in
 font_size = 14
 line_height = 1.5
 tab_size = 4
+line_numbers = true
+relative_line_numbers = false
+highlight_current_line = true
+cursor_shape = "bar"        # bar | block | underline
+cursor_blink = true
+scroll_beyond_last_line = true
+
+[search]                    # how Find (Ctrl+F) starts out
+case_sensitive = false
+whole_word = false
+regex = false
+smartcase = false           # match case when the query has a capital letter
+wrap = true                 # after the last match, go back to the first
+
+[files]
+show_ignored = false        # show what .gitignore hides in the file tree
+
+[layout]
+status_bar = true
+cursor_position = true
+line_endings = true
+encoding = true
+language = true
+project_button = true
+account_button = true
+
+[git]
+branch_button = true
+worktree_button = true
 
 [languages.Python]
 tab_size = 4
@@ -45,6 +79,10 @@ shell = "pwsh.exe"          # default: PowerShell 7 if installed, else Windows P
 args = ["-NoLogo"]
 font_family = "Cascadia Mono"    # default: the editor font
 font_size = 13
+line_height = 1.3
+cursor_shape = "block"      # block | bar | underline, until a program sets its own
+scrollback = 10000          # lines
+working_directory = "project"    # project | home
 
 [github]
 client_id = "Ov23li..."     # your own OAuth app instead of ReiCod's

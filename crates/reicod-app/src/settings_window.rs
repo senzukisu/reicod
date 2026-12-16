@@ -12,7 +12,9 @@ use gpui::{
     WindowControlArea, WindowHandle, WindowOptions,
 };
 use reicod_settings::{
-    KeyStatus, Provider, Settings, ThemeMode, FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, TAB_SIZE_RANGE,
+    Autosave, CursorShape, KeyStatus, Provider, Settings, TerminalCursor, ThemeMode,
+    WorkingDirectory, AUTOSAVE_DELAY_RANGE, FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, SCROLLBACK_RANGE,
+    TAB_SIZE_RANGE,
 };
 use reicod_syntax::LanguageRegistry;
 use reicod_ui::{theme, Theme};
@@ -27,11 +29,12 @@ struct OpenSettingsWindow(WindowHandle<SettingsWindow>);
 
 impl Global for OpenSettingsWindow {}
 
-pub const KEYMAP_PAGE: usize = 4;
-pub const EXTENSIONS_PAGE: usize = 5;
+pub const KEYMAP_PAGE: usize = 2;
+const LANGUAGES_PAGE: usize = 4;
+pub const EXTENSIONS_PAGE: usize = 9;
 /// Index of the About page.
-pub const ABOUT_PAGE: usize = 7;
-const PAGE_COUNT: usize = 8;
+pub const ABOUT_PAGE: usize = 11;
+const PAGE_COUNT: usize = 12;
 
 pub fn open(workspace: WindowHandle<Workspace>, cx: &mut App) {
     open_page(workspace, None, cx);
@@ -144,6 +147,8 @@ pub struct SettingsWindow {
     workspace: WindowHandle<Workspace>,
     search: Entity<TextInput>,
     page: usize,
+    /// A language opened from Languages → Configure.
+    language: Option<String>,
     expanded: Vec<bool>,
     open_dropdown: Option<&'static str>,
     fonts: Vec<SharedString>,
@@ -181,6 +186,7 @@ impl SettingsWindow {
             workspace,
             search,
             page: 0,
+            language: None,
             expanded: {
                 let mut expanded = vec![false; PAGE_COUNT];
                 expanded[0] = true;
@@ -210,6 +216,7 @@ impl SettingsWindow {
 
     fn go_to(&mut self, page: usize, section: Option<usize>, cx: &mut Context<Self>) {
         self.page = page;
+        self.language = None;
         self.open_dropdown = None;
         self.search.update(cx, |input, cx| input.clear(cx));
         match section {
@@ -224,15 +231,320 @@ impl SettingsWindow {
 
     fn pages(&self, s: &Settings, cx: &mut Context<Self>) -> Vec<Page> {
         vec![
+            self.general_page(s, cx),
             self.appearance_page(s, cx),
+            self.keymap_page(s, cx),
             self.editor_page(s, cx),
             self.languages_page(s, cx),
+            self.search_page(s, cx),
+            self.layout_page(s, cx),
             self.terminal_page(s, cx),
-            self.keymap_page(s, cx),
+            self.git_page(s, cx),
             self.extensions_page(cx),
             self.ai_page(s, cx),
             self.about_page(cx),
         ]
+    }
+
+    fn general_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
+        let autosave = match s.general.autosave {
+            Autosave::Off => "off",
+            Autosave::OnFocusChange => "on_focus_change",
+            Autosave::AfterDelay => "after_delay",
+        };
+        let options = vec![
+            ("off".into(), t("Выключено", "Off").into()),
+            (
+                "on_focus_change".into(),
+                t("При уходе из редактора", "On focus change").into(),
+            ),
+            (
+                "after_delay".into(),
+                t("После паузы в наборе", "After a delay").into(),
+            ),
+        ];
+        let mut saving = vec![Row::new(
+            t("Автосохранение", "Autosave"),
+            self.dropdown("autosave", autosave, options, cx, |value, cx| {
+                settings::update(cx, |f| f.set(&["general", "autosave"], value.as_ref()))
+            }),
+        )
+        .description(t(
+            "Сохранять файлы без Ctrl+S. Новые безымянные вкладки не трогаются.",
+            "Save files without Ctrl+S. New untitled tabs are left alone.",
+        ))];
+        if s.general.autosave == Autosave::AfterDelay {
+            saving.push(
+                Row::new(
+                    t("Пауза", "Delay"),
+                    stepper(
+                        "autosave-delay",
+                        s.general.autosave_delay_ms as i64,
+                        250,
+                        AUTOSAVE_DELAY_RANGE.0 as i64..=AUTOSAVE_DELAY_RANGE.1 as i64,
+                        &["general", "autosave_delay_ms"],
+                        |v| format!("{v} ms"),
+                        cx,
+                    ),
+                )
+                .description(t(
+                    "Сколько ждать после последней правки.",
+                    "How long to wait after the last edit.",
+                )),
+            );
+        }
+        Page {
+            hero: None,
+            title: t("Общие", "General"),
+            sections: vec![
+                Section {
+                    title: t("Сохранение", "Saving").into(),
+                    rows: saving,
+                },
+                Section {
+                    title: t("Обновления", "Updates").into(),
+                    rows: vec![
+                        Row::new(
+                            t("Проверять при запуске", "Check at startup"),
+                            toggle(
+                                "check-updates".into(),
+                                s.general.check_for_updates,
+                                path(&["general", "check_for_updates"]),
+                                cx,
+                            ),
+                        )
+                        .description(t(
+                            "Тихо спросить GitHub о новой версии. Скачивается она только по кнопке.",
+                            "Quietly ask GitHub for a new version. It only downloads when you click.",
+                        )),
+                        self.update_row(cx),
+                    ],
+                },
+            ],
+        }
+    }
+
+    fn search_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
+        let row = |id: &'static str,
+                   title: &'static str,
+                   description: &'static str,
+                   on: bool,
+                   key: &'static str| {
+            Row::new(title, toggle(id.into(), on, path(&["search", key]), cx))
+                .description(description)
+        };
+        let on_open = t("Включено сразу при открытии поиска.", "On when Find opens.");
+        Page {
+            hero: None,
+            title: t("Поиск и файлы", "Search & Files"),
+            sections: vec![
+                Section {
+                    title: t("Поиск", "Search").into(),
+                    rows: vec![
+                        row(
+                            "search-case",
+                            t("С учётом регистра", "Case sensitive"),
+                            on_open,
+                            s.search.case_sensitive,
+                            "case_sensitive",
+                        ),
+                        row(
+                            "search-smartcase",
+                            t("Умный регистр", "Smart case"),
+                            t(
+                                "Учитывать регистр, только если в запросе есть заглавная буква.",
+                                "Match case only when the query has a capital letter.",
+                            ),
+                            s.search.smartcase,
+                            "smartcase",
+                        ),
+                        row(
+                            "search-word",
+                            t("Слово целиком", "Whole word"),
+                            on_open,
+                            s.search.whole_word,
+                            "whole_word",
+                        ),
+                        row(
+                            "search-regex",
+                            t("Регулярные выражения", "Regex"),
+                            on_open,
+                            s.search.regex,
+                            "regex",
+                        ),
+                        row(
+                            "search-wrap",
+                            t("По кругу", "Wrap around"),
+                            t(
+                                "После последнего совпадения перейти к первому.",
+                                "After the last match, go back to the first.",
+                            ),
+                            s.search.wrap,
+                            "wrap",
+                        ),
+                    ],
+                },
+                Section {
+                    title: t("Файлы", "Files").into(),
+                    rows: vec![Row::new(
+                        t("Показывать игнорируемые", "Show ignored files"),
+                        toggle(
+                            "show-ignored".into(),
+                            s.files.show_ignored,
+                            path(&["files", "show_ignored"]),
+                            cx,
+                        ),
+                    )
+                    .description(t(
+                        "То, что скрывает .gitignore: target, node_modules и т. п. В дереве файлов.",
+                        "What .gitignore hides: target, node_modules and so on. In the file tree.",
+                    ))],
+                },
+            ],
+        }
+    }
+
+    fn layout_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
+        let l = &s.layout;
+        let row = |id: &'static str,
+                   title: &'static str,
+                   description: &'static str,
+                   on: bool,
+                   key: &'static str| {
+            Row::new(title, toggle(id.into(), on, path(&["layout", key]), cx))
+                .description(description)
+        };
+        let mut status = vec![row(
+            "status-bar",
+            t("Строка состояния", "Status bar"),
+            t("Полоса внизу окна.", "The bar at the bottom of the window."),
+            l.status_bar,
+            "status_bar",
+        )];
+        if l.status_bar {
+            status.extend([
+                row(
+                    "status-position",
+                    t("Позиция курсора", "Cursor position"),
+                    t(
+                        "Строка, колонка и сколько выделено.",
+                        "Line, column and how much is selected.",
+                    ),
+                    l.cursor_position,
+                    "cursor_position",
+                ),
+                row(
+                    "status-endings",
+                    t("Концы строк", "Line endings"),
+                    t("LF или CRLF.", "LF or CRLF."),
+                    l.line_endings,
+                    "line_endings",
+                ),
+                row(
+                    "status-encoding",
+                    t("Кодировка", "Encoding"),
+                    "UTF-8",
+                    l.encoding,
+                    "encoding",
+                ),
+                row(
+                    "status-language",
+                    t("Язык файла", "File language"),
+                    "Rust, Python, Markdown…",
+                    l.language,
+                    "language",
+                ),
+            ]);
+        }
+        Page {
+            hero: None,
+            title: t("Окно и панели", "Window & Layout"),
+            sections: vec![
+                Section {
+                    title: t("Заголовок", "Title bar").into(),
+                    rows: vec![
+                        row(
+                            "title-project",
+                            t("Кнопка проекта", "Project button"),
+                            t(
+                                "Имя открытой папки; по клику — открыть другую.",
+                                "The open folder; click to open another.",
+                            ),
+                            l.project_button,
+                            "project_button",
+                        ),
+                        row(
+                            "title-account",
+                            t("Аккаунт", "Account"),
+                            t(
+                                "Аватар или «Войти» справа.",
+                                "The avatar or Sign in on the right.",
+                            ),
+                            l.account_button,
+                            "account_button",
+                        ),
+                    ],
+                },
+                Section {
+                    title: t("Строка состояния", "Status bar").into(),
+                    rows: status,
+                },
+            ],
+        }
+    }
+
+    fn git_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
+        Page {
+            hero: None,
+            title: t("Контроль версий", "Version Control"),
+            sections: vec![
+                Section {
+                    title: t("Заголовок", "Title bar").into(),
+                    rows: vec![
+                        Row::new(
+                            t("Кнопка ветки", "Branch button"),
+                            toggle(
+                                "git-branch".into(),
+                                s.git.branch_button,
+                                path(&["git", "branch_button"]),
+                                cx,
+                            ),
+                        )
+                        .description(t(
+                            "Текущая ветка; по клику — переключить, создать, stash.",
+                            "The current branch; click to switch, create or stash.",
+                        )),
+                        Row::new(
+                            t("Кнопка worktree", "Worktree button"),
+                            toggle(
+                                "git-worktree".into(),
+                                s.git.worktree_button,
+                                path(&["git", "worktree_button"]),
+                                cx,
+                            ),
+                        )
+                        .description(t(
+                            "Другие рабочие копии репозитория.",
+                            "Other working copies of the repository.",
+                        )),
+                    ],
+                },
+                Section {
+                    title: t("Скоро", "Coming soon").into(),
+                    rows: vec![
+                        Row::new(t("Изменения у номеров строк", "Git gutter"), div())
+                            .description(t(
+                                "Добавленные, изменённые и удалённые строки слева от текста. Версия 0.3.",
+                                "Added, changed and deleted lines next to the text. Version 0.3.",
+                            )),
+                        Row::new(t("Автор строки", "Inline blame"), div()).description(t(
+                            "Кто и когда менял строку с курсором. Версия 0.3.",
+                            "Who changed the cursor line and when. Version 0.3.",
+                        )),
+                    ],
+                },
+            ],
+        }
     }
 
     fn appearance_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
@@ -358,6 +670,103 @@ impl SettingsWindow {
                     ],
                 },
                 Section {
+                    title: t("Номера строк", "Line numbers").into(),
+                    rows: {
+                        let mut rows = vec![Row::new(
+                            t("Показывать", "Show"),
+                            toggle(
+                                "line-numbers".into(),
+                                s.editor.line_numbers,
+                                path(&["editor", "line_numbers"]),
+                                cx,
+                            ),
+                        )];
+                        if s.editor.line_numbers {
+                            rows.push(
+                                Row::new(
+                                    t("Относительные", "Relative"),
+                                    toggle(
+                                        "relative-numbers".into(),
+                                        s.editor.relative_line_numbers,
+                                        path(&["editor", "relative_line_numbers"]),
+                                        cx,
+                                    ),
+                                )
+                                .description(t(
+                                    "Расстояние от строки с курсором, удобно для прыжков.",
+                                    "Distance from the cursor line, handy for jumps.",
+                                )),
+                            );
+                        }
+                        rows.push(Row::new(
+                            t("Подсветка текущей строки", "Highlight current line"),
+                            toggle(
+                                "current-line".into(),
+                                s.editor.highlight_current_line,
+                                path(&["editor", "highlight_current_line"]),
+                                cx,
+                            ),
+                        ));
+                        rows
+                    },
+                },
+                Section {
+                    title: t("Курсор", "Cursor").into(),
+                    rows: vec![
+                        Row::new(
+                            t("Форма", "Shape"),
+                            self.dropdown(
+                                "cursor-shape",
+                                match s.editor.cursor_shape {
+                                    CursorShape::Bar => "bar",
+                                    CursorShape::Block => "block",
+                                    CursorShape::Underline => "underline",
+                                },
+                                vec![
+                                    ("bar".into(), t("Черта", "Bar").into()),
+                                    ("block".into(), t("Блок", "Block").into()),
+                                    ("underline".into(), t("Подчёркивание", "Underline").into()),
+                                ],
+                                cx,
+                                |value, cx| {
+                                    settings::update(cx, |f| {
+                                        f.set(&["editor", "cursor_shape"], value.as_ref())
+                                    })
+                                },
+                            ),
+                        ),
+                        Row::new(
+                            t("Мигание", "Blink"),
+                            toggle(
+                                "cursor-blink".into(),
+                                s.editor.cursor_blink,
+                                path(&["editor", "cursor_blink"]),
+                                cx,
+                            ),
+                        )
+                        .description(t(
+                            "Пока печатаете, курсор не мигает.",
+                            "The cursor holds still while you type.",
+                        )),
+                    ],
+                },
+                Section {
+                    title: t("Прокрутка", "Scrolling").into(),
+                    rows: vec![Row::new(
+                        t("За последнюю строку", "Beyond the last line"),
+                        toggle(
+                            "scroll-beyond".into(),
+                            s.editor.scroll_beyond_last_line,
+                            path(&["editor", "scroll_beyond_last_line"]),
+                            cx,
+                        ),
+                    )
+                    .description(t(
+                        "Последнюю строку можно поднять к верху окна.",
+                        "The last line can scroll up to the top.",
+                    ))],
+                },
+                Section {
                     title: t("Отступы", "Indentation").into(),
                     rows: vec![Row::new(
                         t("Ширина табуляции", "Tab size"),
@@ -379,7 +788,8 @@ impl SettingsWindow {
         }
     }
 
-    fn languages_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
+    /// Every language, built-in and the user's, with its file types.
+    fn all_languages(&self, s: &Settings, cx: &App) -> Vec<(String, Vec<String>, bool)> {
         let mut languages: Vec<(String, Vec<String>, bool)> = LanguageRegistry::builtin()
             .languages()
             .map(|l| (l.name().to_owned(), l.config.path_suffixes.clone(), false))
@@ -390,65 +800,132 @@ impl SettingsWindow {
                 languages.push((language.name().to_owned(), suffixes, true));
             }
         }
+        for (name, suffixes, _) in &mut languages {
+            suffixes.extend(s.language(name).path_suffixes);
+        }
+        languages.sort_by_key(|(name, ..)| name.to_lowercase());
+        languages
+    }
 
-        let sections = languages
+    fn languages_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
+        let theme = theme(cx).clone();
+        let rows = self
+            .all_languages(s, cx)
             .into_iter()
-            .map(|(name, builtin, user)| {
+            .map(|(name, suffixes, user)| {
                 let language = s.language(&name);
-                let files = builtin
-                    .iter()
-                    .chain(&language.path_suffixes)
-                    .map(|s| {
-                        if s.contains('.') || s.starts_with(char::is_uppercase) {
-                            s.clone()
-                        } else {
-                            format!(".{s}")
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join("  ");
-                let tab_note = if language.tab_size.is_none() {
-                    t("Как в редакторе.", "Same as the editor.")
-                } else {
-                    t("Своя для этого языка.", "Set for this language.")
-                };
-                let path = |key: &str| vec!["languages".to_owned(), name.clone(), key.to_owned()];
-                Section {
-                    title: if user {
-                        crate::tr!("{name} · свой", "{name} · custom").into()
-                    } else {
-                        name.clone().into()
-                    },
-                    rows: vec![
-                        Row::new(
-                            t("Подсветка", "Highlighting"),
-                            toggle(
-                                format!("enabled-{name}").into(),
-                                language.enabled,
-                                path("enabled"),
-                                cx,
-                            ),
-                        )
-                        .description(crate::tr!("Файлы: {files}", "Files: {files}")),
-                        Row::new(
-                            t("Ширина табуляции", "Tab size"),
-                            int_stepper(
-                                format!("tab-{name}").into(),
-                                s.tab_size(Some(&name)),
-                                &["languages", &name, "tab_size"],
-                                cx,
-                            ),
-                        )
-                        .description(tab_note),
-                    ],
+                let mut notes = vec![files_label(&suffixes)];
+                if !language.enabled {
+                    notes.push(t("подсветка выключена", "highlighting off").to_owned());
                 }
+                if let Some(tab) = language.tab_size {
+                    notes.push(crate::tr!("табуляция {tab}", "tab size {tab}"));
+                }
+                let title = if user {
+                    crate::tr!("{name} · свой", "{name} · custom")
+                } else {
+                    name.clone()
+                };
+                let open = name.clone();
+                Row::new(
+                    title,
+                    button(
+                        format!("configure-{name}"),
+                        t("Настроить  ›", "Configure  ›"),
+                        &theme,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.language = Some(open.clone());
+                        this.content_scroll.set_offset(Default::default());
+                        cx.notify();
+                    })),
+                )
+                .description(notes.join("  ·  "))
             })
             .collect();
         Page {
             hero: None,
             title: t("Языки", "Languages"),
-            sections,
+            sections: vec![Section {
+                title: t("Языки", "Languages").into(),
+                rows,
+            }],
         }
+    }
+
+    /// Languages › one language.
+    fn language_page(&self, name: &str, s: &Settings, cx: &mut Context<Self>) -> Vec<Section> {
+        let theme = theme(cx).clone();
+        let language = s.language(name);
+        let suffixes = self
+            .all_languages(s, cx)
+            .into_iter()
+            .find(|(n, ..)| n == name)
+            .map(|(_, suffixes, _)| suffixes)
+            .unwrap_or_default();
+        let key = |k: &str| vec!["languages".to_owned(), name.to_owned(), k.to_owned()];
+        let mut indent = vec![Row::new(
+            t("Ширина табуляции", "Tab size"),
+            int_stepper(
+                format!("tab-{name}").into(),
+                s.tab_size(Some(name)),
+                &["languages", name, "tab_size"],
+                cx,
+            ),
+        )
+        .description(if language.tab_size.is_none() {
+            crate::tr!(
+                "Как в редакторе ({}).",
+                "Same as the editor ({}).",
+                s.editor.tab_size
+            )
+        } else {
+            t("Своя для этого языка.", "Set for this language.").to_owned()
+        })];
+        if language.tab_size.is_some() {
+            let path = key("tab_size");
+            indent.push(Row::new(
+                t("Как в редакторе", "Use the editor's"),
+                button(format!("reset-tab-{name}"), t("Сбросить", "Reset"), &theme).on_click(
+                    move |_, _, cx| {
+                        let keys: Vec<&str> = path.iter().map(String::as_str).collect();
+                        settings::update(cx, |f| f.remove(&keys))
+                    },
+                ),
+            ));
+        }
+        vec![
+            Section {
+                title: t("Подсветка", "Highlighting").into(),
+                rows: vec![Row::new(
+                    t("Подсветка синтаксиса", "Syntax highlighting"),
+                    toggle(
+                        format!("enabled-{name}").into(),
+                        language.enabled,
+                        key("enabled"),
+                        cx,
+                    ),
+                )
+                .description(t(
+                    "Цвета для ключевых слов, строк и комментариев.",
+                    "Colors for keywords, strings and comments.",
+                ))],
+            },
+            Section {
+                title: t("Отступы", "Indentation").into(),
+                rows: indent,
+            },
+            Section {
+                title: t("Файлы", "Files").into(),
+                rows: vec![
+                    Row::new(t("Расширения", "Extensions"), div()).description(crate::tr!(
+                        "{}. Свои добавляются через path_suffixes в [languages.{name}] в settings.toml.",
+                        "{}. Add more with path_suffixes under [languages.{name}] in settings.toml.",
+                        files_label(&suffixes)
+                    )),
+                ],
+            },
+        ]
     }
 
     fn extensions_page(&self, cx: &mut Context<Self>) -> Page {
@@ -667,36 +1144,61 @@ impl SettingsWindow {
             sections: vec![
                 Section {
                     title: t("Оболочка", "Shell").into(),
-                    rows: vec![Row::new(
-                        t("Программа", "Program"),
-                        self.dropdown("terminal-shell", &current, shells, cx, |value, cx| {
-                            settings::update(cx, |f| {
-                                if value.is_empty() {
-                                    f.remove(&["terminal", "shell"]);
-                                    f.remove(&["terminal", "args"]);
-                                    return;
-                                }
-                                f.set(&["terminal", "shell"], value.as_ref());
-                                let args: &[&str] = match value.as_ref() {
-                                    "powershell.exe" | "pwsh.exe" => &["-NoLogo"],
-                                    v if v.ends_with("bash.exe") => &["--login", "-i"],
-                                    _ => &[],
-                                };
-                                if args.is_empty() {
-                                    f.remove(&["terminal", "args"]);
-                                } else {
-                                    f.set(
-                                        &["terminal", "args"],
-                                        args.iter().copied().collect::<toml_edit::Array>(),
-                                    );
-                                }
-                            })
-                        }),
-                    )
-                    .description(t(
-                        "Новые терминалы (Ctrl+`) запускают эту программу в папке проекта.",
-                        "New terminals (Ctrl+`) run this program in the project folder.",
-                    ))],
+                    rows: vec![
+                        Row::new(
+                            t("Программа", "Program"),
+                            self.dropdown("terminal-shell", &current, shells, cx, |value, cx| {
+                                settings::update(cx, |f| {
+                                    if value.is_empty() {
+                                        f.remove(&["terminal", "shell"]);
+                                        f.remove(&["terminal", "args"]);
+                                        return;
+                                    }
+                                    f.set(&["terminal", "shell"], value.as_ref());
+                                    let args: &[&str] = match value.as_ref() {
+                                        "powershell.exe" | "pwsh.exe" => &["-NoLogo"],
+                                        v if v.ends_with("bash.exe") => &["--login", "-i"],
+                                        _ => &[],
+                                    };
+                                    if args.is_empty() {
+                                        f.remove(&["terminal", "args"]);
+                                    } else {
+                                        f.set(
+                                            &["terminal", "args"],
+                                            args.iter().copied().collect::<toml_edit::Array>(),
+                                        );
+                                    }
+                                })
+                            }),
+                        )
+                        .description(t(
+                            "Новые терминалы (Ctrl+`) запускают эту программу.",
+                            "New terminals (Ctrl+`) run this program.",
+                        )),
+                        Row::new(
+                            t("Рабочая папка", "Working directory"),
+                            self.dropdown(
+                                "terminal-cwd",
+                                match s.terminal.working_directory {
+                                    WorkingDirectory::Project => "project",
+                                    WorkingDirectory::Home => "home",
+                                },
+                                vec![
+                                    (
+                                        "project".into(),
+                                        t("Папка проекта", "Project folder").into(),
+                                    ),
+                                    ("home".into(), t("Домашняя папка", "Home folder").into()),
+                                ],
+                                cx,
+                                |value, cx| {
+                                    settings::update(cx, |f| {
+                                        f.set(&["terminal", "working_directory"], value.as_ref())
+                                    })
+                                },
+                            ),
+                        ),
+                    ],
                 },
                 Section {
                     title: t("Шрифт", "Font").into(),
@@ -720,6 +1222,64 @@ impl SettingsWindow {
                                 cx,
                             ),
                         ),
+                        Row::new(
+                            t("Межстрочный интервал", "Line height"),
+                            float_stepper(
+                                "terminal-line-height",
+                                s.terminal.line_height,
+                                0.1,
+                                LINE_HEIGHT_RANGE,
+                                &["terminal", "line_height"],
+                                cx,
+                            ),
+                        ),
+                    ],
+                },
+                Section {
+                    title: t("Отображение", "Display").into(),
+                    rows: vec![
+                        Row::new(
+                            t("Курсор", "Cursor"),
+                            self.dropdown(
+                                "terminal-cursor",
+                                match s.terminal.cursor_shape {
+                                    TerminalCursor::Block => "block",
+                                    TerminalCursor::Bar => "bar",
+                                    TerminalCursor::Underline => "underline",
+                                },
+                                vec![
+                                    ("block".into(), t("Блок", "Block").into()),
+                                    ("bar".into(), t("Черта", "Bar").into()),
+                                    ("underline".into(), t("Подчёркивание", "Underline").into()),
+                                ],
+                                cx,
+                                |value, cx| {
+                                    settings::update(cx, |f| {
+                                        f.set(&["terminal", "cursor_shape"], value.as_ref())
+                                    })
+                                },
+                            ),
+                        )
+                        .description(t(
+                            "Пока программа вроде vim не попросит другой. Для новых терминалов.",
+                            "Until a program like vim asks for another. Applies to new terminals.",
+                        )),
+                        Row::new(
+                            t("История", "Scrollback"),
+                            stepper(
+                                "scrollback",
+                                s.terminal.scrollback as i64,
+                                1000,
+                                SCROLLBACK_RANGE.0 as i64..=SCROLLBACK_RANGE.1 as i64,
+                                &["terminal", "scrollback"],
+                                |v| crate::tr!("{v} строк", "{v} lines"),
+                                cx,
+                            ),
+                        )
+                        .description(t(
+                            "Сколько строк вывода можно прокрутить назад. Для новых терминалов.",
+                            "How many lines you can scroll back. Applies to new terminals.",
+                        )),
                     ],
                 },
             ],
@@ -1390,32 +1950,49 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = theme(cx).clone();
-        let header = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_4()
-            .pb_2()
-            .child(
-                div()
-                    .px_2()
-                    .py_0p5()
-                    .rounded_sm()
-                    .bg(theme.element_selected)
-                    .text_color(theme.text_accent)
-                    .child(t("Пользователь", "User")),
+        let header = div().flex().items_center().justify_end().pb_2().child(
+            button(
+                "edit-file",
+                t("Изменить в settings.toml", "Edit in settings.toml"),
+                &theme,
             )
-            .child(
-                button(
-                    "edit-file",
-                    t("Изменить в settings.toml", "Edit in settings.toml"),
-                    &theme,
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.open_settings_file(cx))),
-            );
+            .on_click(cx.listener(|this, _, _, cx| this.open_settings_file(cx))),
+        );
 
         let mut children = vec![header.into_any_element()];
-        if query.is_empty() {
+        let language = self
+            .language
+            .clone()
+            .filter(|_| query.is_empty() && self.page == LANGUAGES_PAGE);
+        if let Some(name) = language {
+            let s = settings::get(cx).clone();
+            children.push(
+                div()
+                    .pt_4()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_xl()
+                    .child(
+                        div()
+                            .id("back-to-languages")
+                            .text_color(theme.text_muted)
+                            .cursor_pointer()
+                            .hover(|el| el.text_color(theme.text))
+                            .child(t("Языки", "Languages"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.language = None;
+                                cx.notify();
+                            })),
+                    )
+                    .child(div().text_color(theme.text_muted).child("›"))
+                    .child(name.clone())
+                    .into_any_element(),
+            );
+            for section in self.language_page(&name, &s, cx) {
+                children.push(render_section(section.title, section.rows, &theme));
+            }
+        } else if query.is_empty() {
             let page = pages.into_iter().nth(self.page).expect("page index");
             children.push(div().pt_4().text_xl().child(page.title).into_any_element());
             if let Some(hero) = page.hero {
@@ -1738,6 +2315,55 @@ fn int_stepper(id: SharedString, value: usize, path: &[&str], cx: &App) -> impl 
                 .child(value.to_string()),
         )
         .child(inc.on_click(set(value + 1)))
+}
+
+fn path(keys: &[&str]) -> Vec<String> {
+    keys.iter().map(|k| k.to_string()).collect()
+}
+
+/// ".rs  .rs.in  Cargo.lock"
+fn files_label(suffixes: &[String]) -> String {
+    suffixes
+        .iter()
+        .map(|s| {
+            if s.contains('.') || s.starts_with(char::is_uppercase) {
+                s.clone()
+            } else {
+                format!(".{s}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("  ")
+}
+
+/// − value + for a whole number with its own step and range.
+fn stepper(
+    id: &'static str,
+    value: i64,
+    step: i64,
+    range: std::ops::RangeInclusive<i64>,
+    path: &'static [&'static str],
+    label: impl Fn(i64) -> String,
+    cx: &App,
+) -> impl IntoElement {
+    let (min, max) = (*range.start(), *range.end());
+    let set = move |next: i64| {
+        move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            settings::update(cx, |f| f.set(path, next.clamp(min, max)))
+        }
+    };
+    let (dec, inc) = stepper_buttons(id, theme(cx));
+    stepper_frame(theme(cx))
+        .child(dec.on_click(set(value - step)))
+        .child(
+            div()
+                .min_w(px(90.))
+                .px_2()
+                .flex()
+                .justify_center()
+                .child(label(value)),
+        )
+        .child(inc.on_click(set(value + step)))
 }
 
 fn stepper_frame(theme: &Theme) -> gpui::Div {

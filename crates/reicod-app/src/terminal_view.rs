@@ -38,11 +38,21 @@ impl TerminalView {
     pub fn new(working_directory: Option<PathBuf>, cx: &mut Context<Self>) -> Self {
         let (tx, rx) = async_channel::unbounded();
         let settings = crate::settings::get(cx).terminal.clone();
+        let working_directory = match settings.working_directory {
+            reicod_settings::WorkingDirectory::Project => working_directory,
+            reicod_settings::WorkingDirectory::Home => home_dir().or(working_directory),
+        };
         let options = TerminalOptions {
             shell: settings.shell.map(|shell| (shell, settings.args)),
             working_directory,
             columns: 80,
             lines: 24,
+            scrollback: settings.scrollback,
+            cursor: match settings.cursor_shape {
+                reicod_settings::TerminalCursor::Block => CursorShape::Block,
+                reicod_settings::TerminalCursor::Bar => CursorShape::Beam,
+                reicod_settings::TerminalCursor::Underline => CursorShape::Underline,
+            },
         };
         let (terminal, error) = match Terminal::spawn(options, move |event| {
             let _ = tx.try_send(event);
@@ -256,7 +266,7 @@ impl Element for TerminalElement {
         let theme = theme(cx).clone();
         let settings = crate::settings::get(cx).terminal.clone();
         let font_size = px(settings.font_size.unwrap_or(theme.buffer_font_size));
-        let line_height = (font_size * 1.3).round();
+        let line_height = (font_size * settings.line_height).round();
         let family = settings
             .font_family
             .map(SharedString::from)
@@ -412,4 +422,11 @@ impl Element for TerminalElement {
             }
         });
     }
+}
+
+fn home_dir() -> Option<PathBuf> {
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(var)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
 }

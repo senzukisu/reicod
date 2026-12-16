@@ -19,6 +19,11 @@
 ```toml
 theme = "dark"              # dark | light
 
+[general]
+autosave = "off"            # off | on_focus_change | after_delay
+autosave_delay_ms = 1000
+check_for_updates = true
+
 [ui]
 language = "ru"             # ru | en; без строки — как в системе
 keymap = "vscode"           # vscode | jetbrains | sublime
@@ -30,6 +35,35 @@ font_family = "JetBrains Mono"
 font_size = 14
 line_height = 1.5
 tab_size = 4
+line_numbers = true
+relative_line_numbers = false
+highlight_current_line = true
+cursor_shape = "bar"        # bar | block | underline
+cursor_blink = true
+scroll_beyond_last_line = true
+
+[search]                    # как начинается поиск (Ctrl+F)
+case_sensitive = false
+whole_word = false
+regex = false
+smartcase = false           # учитывать регистр, если в запросе есть заглавная
+wrap = true                 # после последнего совпадения — снова первое
+
+[files]
+show_ignored = false        # показывать в дереве то, что скрывает .gitignore
+
+[layout]
+status_bar = true
+cursor_position = true
+line_endings = true
+encoding = true
+language = true
+project_button = true
+account_button = true
+
+[git]
+branch_button = true
+worktree_button = true
 
 [languages.Python]
 tab_size = 4
@@ -41,6 +75,10 @@ shell = "pwsh.exe"          # по умолчанию PowerShell 7, если е�
 args = ["-NoLogo"]
 font_family = "Cascadia Mono" # по умолчанию шрифт редактора
 font_size = 13
+line_height = 1.3
+cursor_shape = "block"      # block | bar | underline, пока программа не задаст свой
+scrollback = 10000          # строк
+working_directory = "project"    # project | home
 
 [github]
 client_id = "Ov23li..."     # своё OAuth-приложение вместо приложения ReiCod

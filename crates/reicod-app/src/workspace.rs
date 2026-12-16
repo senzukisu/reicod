@@ -531,6 +531,7 @@ impl Workspace {
 
     fn render_status_bar(&self, cx: &App) -> impl IntoElement {
         let theme = theme(cx);
+        let show = &crate::settings::get(cx).layout;
         let mut left = div().flex().items_center().gap_3();
         let mut right = div().flex().items_center().gap_3();
 
@@ -566,13 +567,18 @@ impl Workspace {
                 LineEnding::Lf => "LF",
                 LineEnding::CrLf => "CRLF",
             };
-            right = right.child(position).child(line_ending).child("UTF-8");
-            right = right.child(
-                editor
-                    .language_name()
-                    .unwrap_or(t("Текст", "Plain text"))
-                    .to_owned(),
-            );
+            right = right
+                .when(show.cursor_position, |el| el.child(position))
+                .when(show.line_endings, |el| el.child(line_ending))
+                .when(show.encoding, |el| el.child("UTF-8"))
+                .when(show.language, |el| {
+                    el.child(
+                        editor
+                            .language_name()
+                            .unwrap_or(t("Текст", "Plain text"))
+                            .to_owned(),
+                    )
+                });
         }
         for error in crate::settings::errors(cx) {
             left = left.child(div().text_color(theme.error).child(error.clone()));
@@ -1027,7 +1033,9 @@ impl Render for Workspace {
                             }),
                     ),
             )
-            .child(self.render_status_bar(cx))
+            .when(crate::settings::get(cx).layout.status_bar, |el| {
+                el.child(self.render_status_bar(cx))
+            })
             .children(self.git_picker.as_ref().map(|(picker, _, _)| {
                 div()
                     .absolute()

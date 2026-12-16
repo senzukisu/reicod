@@ -18,6 +18,131 @@ pub struct Settings {
     pub terminal: TerminalSettings,
     pub ai: AiSettings,
     pub github: GithubSettings,
+    pub general: GeneralSettings,
+    pub search: SearchSettings,
+    pub files: FilesSettings,
+    pub layout: LayoutSettings,
+    pub git: GitSettings,
+}
+
+/// `[general]`: saving and updates.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GeneralSettings {
+    pub autosave: Autosave,
+    /// For `autosave = "after_delay"`.
+    pub autosave_delay_ms: u64,
+    /// Look for a new release at startup.
+    pub check_for_updates: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Autosave {
+    #[default]
+    Off,
+    /// When the editor loses focus or the window is switched away from.
+    OnFocusChange,
+    /// A moment after you stop typing.
+    AfterDelay,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CursorShape {
+    #[default]
+    Bar,
+    Block,
+    Underline,
+}
+
+/// `[search]`: how Find (Ctrl+F) starts out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SearchSettings {
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+    pub regex: bool,
+    /// Case-sensitive only when the query has a capital letter.
+    pub smartcase: bool,
+    /// After the last match, jump back to the first.
+    pub wrap: bool,
+}
+
+/// `[files]`: the file tree and Ctrl+P.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FilesSettings {
+    /// Show what `.gitignore` hides (target/, node_modules/ …).
+    pub show_ignored: bool,
+}
+
+/// `[layout]`: what the title bar and the status bar show.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LayoutSettings {
+    pub status_bar: bool,
+    pub cursor_position: bool,
+    pub line_endings: bool,
+    pub encoding: bool,
+    pub language: bool,
+    pub project_button: bool,
+    pub account_button: bool,
+}
+
+/// `[git]`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GitSettings {
+    /// Branch button in the title bar.
+    pub branch_button: bool,
+    /// Worktree button next to it.
+    pub worktree_button: bool,
+}
+
+impl Default for GeneralSettings {
+    fn default() -> Self {
+        Self {
+            autosave: Autosave::Off,
+            autosave_delay_ms: 1000,
+            check_for_updates: true,
+        }
+    }
+}
+
+impl Default for SearchSettings {
+    fn default() -> Self {
+        Self {
+            case_sensitive: false,
+            whole_word: false,
+            regex: false,
+            smartcase: false,
+            wrap: true,
+        }
+    }
+}
+
+impl Default for LayoutSettings {
+    fn default() -> Self {
+        Self {
+            status_bar: true,
+            cursor_position: true,
+            line_endings: true,
+            encoding: true,
+            language: true,
+            project_button: true,
+            account_button: true,
+        }
+    }
+}
+
+impl Default for GitSettings {
+    fn default() -> Self {
+        Self {
+            branch_button: true,
+            worktree_button: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -54,9 +179,17 @@ pub struct EditorSettings {
     pub font_size: f32,
     pub line_height: f32,
     pub tab_size: usize,
+    pub line_numbers: bool,
+    /// Distance from the cursor line instead of the line number.
+    pub relative_line_numbers: bool,
+    pub highlight_current_line: bool,
+    pub cursor_shape: CursorShape,
+    pub cursor_blink: bool,
+    /// Let the last line scroll up to the top of the editor.
+    pub scroll_beyond_last_line: bool,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TerminalSettings {
     /// Program to run; by default PowerShell on Windows, `$SHELL` elsewhere.
@@ -65,6 +198,44 @@ pub struct TerminalSettings {
     /// Editor font when not set.
     pub font_family: Option<String>,
     pub font_size: Option<f32>,
+    pub line_height: f32,
+    /// Until a program asks for another shape.
+    pub cursor_shape: TerminalCursor,
+    /// Lines kept in the scrollback.
+    pub scrollback: usize,
+    pub working_directory: WorkingDirectory,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TerminalCursor {
+    #[default]
+    Block,
+    Bar,
+    Underline,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkingDirectory {
+    #[default]
+    Project,
+    Home,
+}
+
+impl Default for TerminalSettings {
+    fn default() -> Self {
+        Self {
+            shell: None,
+            args: Vec::new(),
+            font_family: None,
+            font_size: None,
+            line_height: 1.3,
+            cursor_shape: TerminalCursor::Block,
+            scrollback: 10_000,
+            working_directory: WorkingDirectory::Project,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -190,6 +361,11 @@ impl Default for Settings {
             terminal: TerminalSettings::default(),
             ai: AiSettings::default(),
             github: GithubSettings::default(),
+            general: GeneralSettings::default(),
+            search: SearchSettings::default(),
+            files: FilesSettings::default(),
+            layout: LayoutSettings::default(),
+            git: GitSettings::default(),
         }
     }
 }
@@ -212,6 +388,12 @@ impl Default for EditorSettings {
             font_size: 14.0,
             line_height: 1.5,
             tab_size: 4,
+            line_numbers: true,
+            relative_line_numbers: false,
+            highlight_current_line: true,
+            cursor_shape: CursorShape::Bar,
+            cursor_blink: true,
+            scroll_beyond_last_line: true,
         }
     }
 }
@@ -229,6 +411,8 @@ impl Default for LanguageSettings {
 pub const FONT_SIZE_RANGE: (f32, f32) = (8.0, 40.0);
 pub const LINE_HEIGHT_RANGE: (f32, f32) = (1.0, 2.5);
 pub const TAB_SIZE_RANGE: (usize, usize) = (1, 16);
+pub const AUTOSAVE_DELAY_RANGE: (u64, u64) = (200, 60_000);
+pub const SCROLLBACK_RANGE: (usize, usize) = (100, 100_000);
 
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsError {
@@ -248,6 +432,11 @@ impl Settings {
         settings.terminal.font_size = settings.terminal.font_size.map(|s| s.clamp(min, max));
         let (min, max) = LINE_HEIGHT_RANGE;
         settings.editor.line_height = settings.editor.line_height.clamp(min, max);
+        settings.terminal.line_height = settings.terminal.line_height.clamp(min, max);
+        let (min, max) = AUTOSAVE_DELAY_RANGE;
+        settings.general.autosave_delay_ms = settings.general.autosave_delay_ms.clamp(min, max);
+        let (min, max) = SCROLLBACK_RANGE;
+        settings.terminal.scrollback = settings.terminal.scrollback.clamp(min, max);
         let (min, max) = TAB_SIZE_RANGE;
         settings.editor.tab_size = settings.editor.tab_size.clamp(min, max);
         for language in settings.languages.values_mut() {
@@ -376,6 +565,11 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 
 # theme = "dark"            # dark | light
 
+[general]
+# autosave = "off"          # off | on_focus_change | after_delay
+# autosave_delay_ms = 1000
+# check_for_updates = true
+
 [ui]
 # language = "ru"           # ru | en, по умолчанию как в системе
 # keymap = "jetbrains"      # vscode | jetbrains | sublime
@@ -383,13 +577,42 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 # font_size = 13
 
 [github]
-# client_id = "Ov23li..."   # своё OAuth-приложение с device flow; без него вход идёт через gh CLI
+# client_id = "Ov23li..."   # своё OAuth-приложение с device flow вместо приложения ReiCod
 
 [editor]
 # font_family = "JetBrains Mono"
 # font_size = 14
 # line_height = 1.5
 # tab_size = 4
+# line_numbers = true
+# relative_line_numbers = false
+# highlight_current_line = true
+# cursor_shape = "bar"      # bar | block | underline
+# cursor_blink = true
+# scroll_beyond_last_line = true
+
+[search]                    # как начинается поиск (Ctrl+F)
+# case_sensitive = false
+# whole_word = false
+# regex = false
+# smartcase = false         # учитывать регистр, если в запросе есть заглавная
+# wrap = true               # после последнего совпадения — снова первое
+
+[files]
+# show_ignored = false      # показывать то, что скрывает .gitignore
+
+[layout]
+# status_bar = true
+# cursor_position = true
+# line_endings = true
+# encoding = true
+# language = true
+# project_button = true
+# account_button = true
+
+[git]
+# branch_button = true
+# worktree_button = true
 
 # Свои настройки для языка:
 # [languages.Rust]
@@ -401,6 +624,10 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 # shell = "pwsh.exe"
 # args = ["-NoLogo"]
 # font_size = 13
+# line_height = 1.3
+# cursor_shape = "block"    # block | bar | underline
+# scrollback = 10000
+# working_directory = "project"   # project | home
 
 # ИИ-агенты. Ключи не храним в файле, только имя переменной окружения.
 # [ai]
@@ -504,6 +731,40 @@ mod tests {
         assert_eq!(settings.language("Python").path_suffixes, ["pyx"]);
         assert!(settings.language("Go").enabled);
         assert_eq!(settings.ai.agents[0].provider, Provider::Ollama);
+    }
+
+    #[test]
+    fn new_sections() {
+        let settings = Settings::parse(
+            r#"
+            [general]
+            autosave = "after_delay"
+            autosave_delay_ms = 5
+            [editor]
+            cursor_shape = "block"
+            line_numbers = false
+            [search]
+            smartcase = true
+            [terminal]
+            scrollback = 99999999
+            working_directory = "home"
+            [layout]
+            status_bar = false
+            [git]
+            branch_button = false
+            "#,
+        )
+        .unwrap();
+        assert_eq!(settings.general.autosave, Autosave::AfterDelay);
+        assert_eq!(settings.general.autosave_delay_ms, AUTOSAVE_DELAY_RANGE.0);
+        assert_eq!(settings.editor.cursor_shape, CursorShape::Block);
+        assert!(!settings.editor.line_numbers && settings.editor.highlight_current_line);
+        assert!(settings.search.smartcase && settings.search.wrap);
+        assert_eq!(settings.terminal.scrollback, SCROLLBACK_RANGE.1);
+        assert_eq!(settings.terminal.working_directory, WorkingDirectory::Home);
+        assert!(!settings.layout.status_bar && settings.layout.language);
+        assert!(!settings.git.branch_button && settings.git.worktree_button);
+        assert!(!settings.files.show_ignored);
     }
 
     #[test]

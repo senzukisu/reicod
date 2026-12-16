@@ -6,7 +6,21 @@ is one version: 0.3, 0.4 and so on. 0.2.2 is the last patch-style version.
 
 ## [Unreleased]
 
+### Added
+- **Settings, laid out like Zed's:** General, Appearance, Keymap, Editor, Languages,
+  Search & Files, Window & Layout, Terminal, Version Control, Extensions, AI, About.
+- Autosave: off, when you leave the editor, or after a pause in typing.
+- Editor: line numbers on or off, relative numbers, current line highlight, cursor shape
+  and blinking, scrolling past the last line.
+- Find starts with your defaults for case, whole word and regex; smart case; wrap around.
+- Show the files `.gitignore` hides in the file tree.
+- Pick what the title bar and the status bar show.
+- Terminal: line height, cursor shape, scrollback length, start in the project or home folder.
+- Each language has its own page: highlighting, tab size, file types.
+- Turn off the update check at startup.
+
 ### Changed
+- The "User" label is gone from the settings window.
 - Sign in with GitHub works out of the box: a code on screen, confirmed in the browser.
   The GitHub CLI is no longer needed.
 

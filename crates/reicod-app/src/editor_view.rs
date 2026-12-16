@@ -5,16 +5,18 @@
 
 use std::ops::Range;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use gpui::{
     actions, fill, font, point, prelude::*, px, size, App, Bounds, ClipboardItem, ContentMask,
     Context, CursorStyle, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
     FocusHandle, Focusable, GlobalElementId, Hsla, LayoutId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollEvent, ShapedLine, Style,
+    MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollEvent, ShapedLine, Style, Task,
     TextRun, UTF16Selection, UnderlineStyle, Window,
 };
 use reicod_editor::search::{self, Search};
 use reicod_editor::{Buffer, EditorState, SearchQuery};
+use reicod_settings::{Autosave, CursorShape};
 use reicod_syntax::Syntax;
 use reicod_ui::theme;
 
@@ -88,7 +90,17 @@ pub struct EditorView {
     syntax: Option<Syntax>,
     find_bar: Option<Entity<FindBar>>,
     search: SearchState,
+    /// Focused and in the active window, as of the last render.
+    focused: bool,
+    /// The blinking cursor's phase; typing keeps it on for a moment.
+    cursor_on: bool,
+    last_input: Instant,
+    _blink: Task<()>,
+    /// Pending "after delay" autosave, replaced on every edit.
+    autosave: Option<Task<()>>,
 }
+
+const BLINK_INTERVAL: Duration = Duration::from_millis(530);
 
 /// Find results, recomputed when the query or the text changes.
 #[derive(Default)]
@@ -123,6 +135,23 @@ impl EditorView {
                 .inspect_err(|err| log::error!("{err}"))
                 .ok()
         });
+        // one cheap timer per editor; only the focused one repaints
+        let blink = cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(BLINK_INTERVAL).await;
+            let alive = this.update(cx, |this, cx| {
+                let blink = crate::settings::get(cx).editor.cursor_blink;
+                let next = !blink || this.last_input.elapsed() < BLINK_INTERVAL || !this.cursor_on;
+                if this.focused && next != this.cursor_on {
+                    this.cursor_on = next;
+                    cx.notify();
+                } else if !this.focused {
+                    this.cursor_on = true;
+                }
+            });
+            if alive.is_err() {
+                break;
+            }
+        });
         Self {
             syntax,
             focus_handle: cx.focus_handle(),
@@ -133,7 +162,33 @@ impl EditorView {
             layout: None,
             find_bar: None,
             search: SearchState::default(),
+            focused: false,
+            cursor_on: true,
+            last_input: Instant::now(),
+            _blink: blink,
+            autosave: None,
         }
+    }
+
+    /// Autosave applies only to files on disk with unsaved changes.
+    fn can_autosave(&self) -> bool {
+        self.is_dirty() && self.path().is_some()
+    }
+
+    fn schedule_autosave(&mut self, cx: &mut Context<Self>) {
+        let general = &crate::settings::get(cx).general;
+        if general.autosave != Autosave::AfterDelay {
+            return;
+        }
+        let delay = Duration::from_millis(general.autosave_delay_ms);
+        self.autosave = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(delay).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.can_autosave() {
+                    this.save_and_notify(cx);
+                }
+            });
+        }));
     }
 
     /// Re-reads the file if there's nothing unsaved to lose (e.g. after a branch switch).
@@ -211,6 +266,7 @@ impl EditorView {
         cx: &mut Context<Self>,
     ) {
         self.refresh_search();
+        let wrap = crate::settings::get(cx).search.wrap;
         let selection = self.state.selection().range();
         let ix = if forward {
             let from = if from_start {
@@ -218,9 +274,9 @@ impl EditorView {
             } else {
                 selection.end.max(selection.start + 1)
             };
-            search::next_match(&self.search.matches, from)
+            search::next_match(&self.search.matches, from, wrap)
         } else {
-            search::prev_match(&self.search.matches, selection.start)
+            search::prev_match(&self.search.matches, selection.start, wrap)
         };
         if let Some(ix) = ix {
             let range = self.search.matches[ix].clone();
@@ -341,8 +397,11 @@ impl EditorView {
         let version_before = self.state.buffer().version();
         f(&mut self.state);
         self.autoscroll = true;
+        self.cursor_on = true;
+        self.last_input = Instant::now();
         if version_before != self.state.buffer().version() {
             window.notify_text_input_changed(&self.focus_handle);
+            self.schedule_autosave(cx);
         } else {
             window.notify_text_selection_changed(&self.focus_handle);
         }
@@ -463,7 +522,17 @@ impl EditorView {
         if event.modifiers.shift && delta.x == px(0.) {
             delta = point(delta.y, px(0.));
         }
-        let max_y = line_height * (self.state.buffer().len_lines().saturating_sub(1)) as f32;
+        let lines = self.state.buffer().len_lines();
+        let max_y = if crate::settings::get(cx).editor.scroll_beyond_last_line {
+            line_height * lines.saturating_sub(1) as f32
+        } else {
+            let visible = self
+                .layout
+                .as_ref()
+                .map(|l| l.text_bounds.size.height)
+                .unwrap_or_default();
+            (line_height * lines as f32 - visible).max(px(0.))
+        };
         self.scroll.y = (self.scroll.y - delta.y).clamp(px(0.), max_y);
         self.scroll.x = (self.scroll.x - delta.x).max(px(0.));
         self.autoscroll = false;
@@ -670,7 +739,24 @@ impl Focusable for EditorView {
 }
 
 impl Render for EditorView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let focused = self.focus_handle.is_focused(window) && window.is_window_active();
+        if self.focused
+            && !focused
+            && crate::settings::get(cx).general.autosave == Autosave::OnFocusChange
+            && self.can_autosave()
+        {
+            // not in the middle of rendering
+            cx.spawn(async move |this, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    if this.can_autosave() {
+                        this.save_and_notify(cx);
+                    }
+                });
+            })
+            .detach();
+        }
+        self.focused = focused;
         if let Some(syntax) = &mut self.syntax {
             syntax.sync(self.state.buffer());
         }
@@ -801,6 +887,7 @@ impl Element for EditorElement {
         cx: &mut App,
     ) -> Self::PrepaintState {
         let theme = theme(cx).clone();
+        let options = crate::settings::get(cx).editor.clone();
         let editor = self.editor.read(cx);
         let state = &editor.state;
         let buffer = state.buffer();
@@ -823,7 +910,11 @@ impl Element for EditorElement {
         let digit_width = text_system
             .shape_line("0".into(), font_size, &[run(1, theme.line_number)], None)
             .width;
-        let gutter_width = digit_width * digits as f32 + px(GUTTER_PADDING * 2.);
+        let gutter_width = if options.line_numbers {
+            digit_width * digits as f32 + px(GUTTER_PADDING * 2.)
+        } else {
+            px(GUTTER_PADDING)
+        };
         let text_bounds = Bounds::from_corners(
             point(
                 bounds.left() + gutter_width + px(TEXT_PADDING_LEFT),
@@ -845,7 +936,11 @@ impl Element for EditorElement {
                 scroll.y = cursor_top + line_height - visible;
             }
         }
-        let max_scroll_y = line_height * total_lines.saturating_sub(1) as f32;
+        let max_scroll_y = if options.scroll_beyond_last_line {
+            line_height * total_lines.saturating_sub(1) as f32
+        } else {
+            (line_height * total_lines as f32 - text_bounds.size.height).max(px(0.))
+        };
         scroll.y = scroll.y.clamp(px(0.), max_scroll_y);
 
         let first_line = (scroll.y / line_height).floor() as usize;
@@ -964,20 +1059,28 @@ impl Element for EditorElement {
                 cursor_x = shaped.x_for_index(char_to_byte(&text, cursor_col));
             }
 
-            let number_color = if line == cursor_line {
-                theme.line_number_active
-            } else {
-                theme.line_number
-            };
-            let number = (line + 1).to_string();
-            let number_shaped = text_system.shape_line(
-                number.clone().into(),
-                font_size,
-                &[run(number.len(), number_color)],
-                None,
-            );
-            let number_x = bounds.left() + gutter_width - px(GUTTER_PADDING) - number_shaped.width;
-            line_numbers.push((number_shaped, number_x));
+            if options.line_numbers {
+                let number_color = if line == cursor_line {
+                    theme.line_number_active
+                } else {
+                    theme.line_number
+                };
+                let number = if options.relative_line_numbers && line != cursor_line {
+                    line.abs_diff(cursor_line)
+                } else {
+                    line + 1
+                }
+                .to_string();
+                let number_shaped = text_system.shape_line(
+                    number.clone().into(),
+                    font_size,
+                    &[run(number.len(), number_color)],
+                    None,
+                );
+                let number_x =
+                    bounds.left() + gutter_width - px(GUTTER_PADDING) - number_shaped.width;
+                line_numbers.push((number_shaped, number_x));
+            }
 
             lines.push(shaped);
         }
@@ -993,7 +1096,7 @@ impl Element for EditorElement {
         }
 
         let cursor_y = text_bounds.top() + line_height * cursor_line as f32 - scroll.y;
-        let active_line = (selection.is_empty()).then(|| {
+        let active_line = (selection.is_empty() && options.highlight_current_line).then(|| {
             fill(
                 Bounds::from_corners(
                     point(bounds.left(), cursor_y),
@@ -1002,14 +1105,24 @@ impl Element for EditorElement {
                 theme.active_line,
             )
         });
-        let cursor = focused.then(|| {
-            fill(
-                Bounds::new(
-                    point(text_bounds.left() + cursor_x - scroll.x, cursor_y),
-                    size(px(2.), line_height),
+        let cursor = (focused && editor.cursor_on).then(|| {
+            let origin = point(text_bounds.left() + cursor_x - scroll.x, cursor_y);
+            match options.cursor_shape {
+                CursorShape::Bar => {
+                    fill(Bounds::new(origin, size(px(2.), line_height)), theme.cursor)
+                }
+                CursorShape::Block => fill(
+                    Bounds::new(origin, size(digit_width, line_height)),
+                    theme.cursor.opacity(0.5),
                 ),
-                theme.cursor,
-            )
+                CursorShape::Underline => fill(
+                    Bounds::new(
+                        point(origin.x, origin.y + line_height - px(2.)),
+                        size(digit_width, px(2.)),
+                    ),
+                    theme.cursor,
+                ),
+            }
         });
 
         // selections were computed with the old scroll.x
