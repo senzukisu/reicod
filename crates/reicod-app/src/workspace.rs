@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 use crate::i18n::t;
 use gpui::{
     actions, div, prelude::*, px, Action, AnyElement, App, Context, Entity, FocusHandle, Focusable,
-    PathPromptOptions, PromptLevel, SharedString, Subscription, Window,
+    PathPromptOptions, PromptLevel, SharedString, Subscription, Task, Window,
 };
 use reicod_editor::{Buffer, LineEnding};
+use reicod_notes::Vault;
 use reicod_settings::ThemeMode;
 use reicod_ui::theme;
 use reicod_workspace::pane_group::{Member, PaneGroup, SplitAxis};
@@ -44,7 +45,10 @@ actions!(
         OpenExtensions,
         SignIn,
         SignOut,
-        CheckForUpdates
+        CheckForUpdates,
+        ToggleNotesPanel,
+        NewNote,
+        SearchTags
     ]
 );
 
@@ -97,6 +101,12 @@ pub fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
             t("Открыть settings.toml", "Open settings.toml"),
             Box::new(OpenSettingsFile),
         ),
+        (t("Новая заметка", "New note"), Box::new(NewNote)),
+        (t("Заметки по тегу", "Notes by tag"), Box::new(SearchTags)),
+        (
+            t("Панель заметки", "Note panel"),
+            Box::new(ToggleNotesPanel),
+        ),
         (t("Терминал", "Terminal"), Box::new(ToggleTerminal)),
         (t("Новый терминал", "New terminal"), Box::new(NewTerminal)),
         (t("Сменить тему", "Toggle theme"), Box::new(ToggleTheme)),
@@ -138,6 +148,8 @@ struct Modal {
 enum ModalKind {
     Commands(Vec<Box<dyn Action>>),
     Files { root: PathBuf, files: Vec<String> },
+    Tags(Vec<String>),
+    Notes(Vec<PathBuf>),
 }
 
 pub struct Workspace {
@@ -154,6 +166,10 @@ pub struct Workspace {
     git_picker: Option<(Entity<GitPicker>, Option<FocusHandle>, Subscription)>,
     terminal_panel: Entity<TerminalPanel>,
     terminal_open: bool,
+    /// Notes of the open folder, read in the background.
+    vault: Option<Vault>,
+    notes_open: bool,
+    _vault_scan: Option<Task<()>>,
 }
 
 impl Workspace {
@@ -218,6 +234,9 @@ impl Workspace {
             git_picker: None,
             terminal_panel,
             terminal_open: false,
+            vault: None,
+            notes_open: true,
+            _vault_scan: None,
         };
         this.watch_pane(&pane, window, cx);
         this
@@ -261,11 +280,21 @@ impl Workspace {
                 self.update_window_title(window, cx);
                 cx.notify();
             }
+            PaneEvent::Editor(EditorEvent::FollowLink(target)) => {
+                self.follow_link(target, window, cx);
+            }
             PaneEvent::Editor(event) => {
                 self.message = Some(match event {
+                    EditorEvent::FollowLink(_) => return,
                     EditorEvent::Saved(path) => {
                         if crate::settings::is_settings_file(path, cx) {
                             crate::settings::reload(cx);
+                        }
+                        if let (Some(vault), true) = (&mut self.vault, reicod_notes::is_note(path))
+                        {
+                            if let Ok(text) = std::fs::read_to_string(path) {
+                                vault.update(path.clone(), &text);
+                            }
                         }
                         {
                             let path = path.display();
@@ -368,6 +397,7 @@ impl Workspace {
             Ok(()) => {
                 self.message = None;
                 self.file_tree.focus_handle(cx).focus(window, cx);
+                self.scan_vault(root.to_path_buf(), cx);
             }
             Err(err) => {
                 self.message = {
@@ -412,6 +442,178 @@ impl Workspace {
         self.file_tree.update(cx, |tree, cx| tree.reveal(&path, cx));
         self.update_window_title(window, cx);
         cx.notify();
+    }
+
+    /// Reads every note of the folder in the background.
+    fn scan_vault(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+        self.vault = None;
+        let scan = cx.background_spawn(async move { Vault::scan(root) });
+        self._vault_scan = Some(cx.spawn(async move |this, cx| {
+            let vault = scan.await;
+            let _ = this.update(cx, |this, cx| {
+                this.vault = Some(vault);
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Opens a file and puts the cursor on a 0-based line.
+    pub fn open_file_at(
+        &mut self,
+        path: PathBuf,
+        line: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_file(path, window, cx);
+        if let Some(editor) = self.active_editor(cx) {
+            editor.update(cx, |editor, cx| editor.go_to_line(line, window, cx));
+            editor.read(cx).focus_handle(cx).focus(window, cx);
+        }
+    }
+
+    /// Opens the note a `[[link]]` points to, creating it if there's none.
+    pub fn follow_link(&mut self, target: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(from) = self.active_editor(cx).and_then(|e| e.read(cx).path()) else {
+            return;
+        };
+        let resolved = self.vault.as_ref().and_then(|v| v.resolve(target, &from));
+        let path = match resolved {
+            Some(path) => path,
+            None => {
+                let path = match &self.vault {
+                    Some(vault) => vault.path_for_new(target, &from),
+                    None => from
+                        .parent()
+                        .unwrap_or(Path::new("."))
+                        .join(format!("{target}.md")),
+                };
+                if !path.exists() {
+                    let title = path
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let text = format!("# {title}\n\n");
+                    let created = path
+                        .parent()
+                        .map_or(Ok(()), std::fs::create_dir_all)
+                        .and_then(|_| std::fs::write(&path, &text));
+                    if let Err(err) = created {
+                        self.message = Some(format!("{}: {err}", path.display()).into());
+                        cx.notify();
+                        return;
+                    }
+                    if let Some(vault) = &mut self.vault {
+                        vault.update(path.clone(), &text);
+                    }
+                    self.file_tree.update(cx, |tree, cx| tree.refresh(cx));
+                }
+                path
+            }
+        };
+        self.open_file(path, window, cx);
+    }
+
+    fn toggle_notes_panel(&mut self, _: &ToggleNotesPanel, _: &mut Window, cx: &mut Context<Self>) {
+        self.notes_open = !self.notes_open;
+        cx.notify();
+    }
+
+    /// "Untitled.md" in the folder's root (or "Untitled 2.md" …).
+    fn new_note(&mut self, _: &NewNote, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(root) = self.file_tree.read(cx).root_path() else {
+            self.message = Some(
+                t(
+                    "Сначала откройте папку (Ctrl+O)",
+                    "Open a folder first (Ctrl+O)",
+                )
+                .into(),
+            );
+            cx.notify();
+            return;
+        };
+        let base = t("Без названия", "Untitled");
+        let path = (1..)
+            .map(|n| {
+                if n == 1 {
+                    root.join(format!("{base}.md"))
+                } else {
+                    root.join(format!("{base} {n}.md"))
+                }
+            })
+            .find(|p| !p.exists())
+            .expect("a free name");
+        let text = format!(
+            "# {}\n\n",
+            path.file_stem().unwrap_or_default().to_string_lossy()
+        );
+        if let Err(err) = std::fs::write(&path, &text) {
+            self.message = Some(format!("{}: {err}", path.display()).into());
+            cx.notify();
+            return;
+        }
+        if let Some(vault) = &mut self.vault {
+            vault.update(path.clone(), &text);
+        }
+        self.file_tree.update(cx, |tree, cx| tree.refresh(cx));
+        let lines = text.lines().count();
+        self.open_file_at(path, lines, window, cx);
+    }
+
+    fn search_tags(&mut self, _: &SearchTags, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(vault) = &self.vault else {
+            self.message = Some(t("Заметки ещё читаются…", "Still reading notes…").into());
+            cx.notify();
+            return;
+        };
+        let tags = vault.tags();
+        if tags.is_empty() {
+            self.message =
+                Some(t("В заметках пока нет #тегов", "No #tags in the notes yet").into());
+            cx.notify();
+            return;
+        }
+        let items = tags
+            .iter()
+            .map(|(tag, notes)| PickerItem {
+                label: format!("#{tag}").into(),
+                detail: None,
+                hint: Some(notes.len().to_string().into()),
+            })
+            .collect();
+        let names = tags.into_keys().collect();
+        self.show_modal(t("Тег…", "Tag…"), items, ModalKind::Tags(names), window, cx);
+    }
+
+    pub fn show_notes_with_tag(&mut self, tag: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(vault) = &self.vault else { return };
+        let notes = vault.tags().remove(tag).unwrap_or_default();
+        let root = vault.root().to_path_buf();
+        let items = notes
+            .iter()
+            .map(|path| PickerItem {
+                label: path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+                    .into(),
+                detail: path
+                    .strip_prefix(&root)
+                    .ok()
+                    .and_then(|p| p.parent())
+                    .map(|p| p.display().to_string())
+                    .filter(|p| !p.is_empty())
+                    .map(Into::into),
+                hint: None,
+            })
+            .collect();
+        self.show_modal(
+            &format!("#{tag}"),
+            items,
+            ModalKind::Notes(notes),
+            window,
+            cx,
+        );
     }
 
     fn update_title_bar(&self, cx: &mut Context<Self>) {
@@ -654,6 +856,17 @@ impl Workspace {
                 window.defer(cx, move |window, cx| window.dispatch_action(action, cx));
             }
             ModalKind::Files { root, files } => self.open_file(root.join(&files[ix]), window, cx),
+            ModalKind::Tags(tags) => {
+                let tag = tags[ix].clone();
+                let this = cx.weak_entity();
+                window.defer(cx, {
+                    move |window, cx| {
+                        let _ =
+                            this.update(cx, |this, cx| this.show_notes_with_tag(&tag, window, cx));
+                    }
+                });
+            }
+            ModalKind::Notes(notes) => self.open_file(notes[ix].clone(), window, cx),
         }
     }
 
@@ -992,6 +1205,9 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::report_issue))
             .on_action(cx.listener(Self::switch_branch))
             .on_action(cx.listener(Self::switch_worktree))
+            .on_action(cx.listener(Self::toggle_notes_panel))
+            .on_action(cx.listener(Self::new_note))
+            .on_action(cx.listener(Self::search_tags))
             .relative()
             .size_full()
             .flex()
@@ -1022,7 +1238,14 @@ impl Render for Workspace {
                             .h_full()
                             .flex()
                             .flex_col()
-                            .child(div().flex_1().min_h_0().flex().child(editor_area))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .flex()
+                                    .child(div().flex_1().min_w_0().flex().child(editor_area))
+                                    .children(self.render_notes_panel(cx)),
+                            )
                             .when(self.terminal_open, |el| {
                                 el.child(
                                     div()
@@ -1059,6 +1282,21 @@ impl Render for Workspace {
                         "modal",
                     ))
             }))
+    }
+}
+
+impl Workspace {
+    /// Next to a note: its backlinks, links and tags.
+    fn render_notes_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.notes_open {
+            return None;
+        }
+        let vault = self.vault.as_ref()?;
+        let path = self.active_editor(cx)?.read(cx).path()?;
+        if !reicod_notes::is_note(&path) {
+            return None;
+        }
+        Some(crate::notes_panel::render(vault, &path, cx))
     }
 }
 

@@ -66,6 +66,7 @@ actions!(
         DuplicateLine,
         MoveLineUp,
         MoveLineDown,
+        FollowLink,
     ]
 );
 
@@ -75,6 +76,8 @@ pub const KEY_CONTEXT: &str = "Editor";
 pub enum EditorEvent {
     Saved(PathBuf),
     SaveFailed(String),
+    /// Ctrl+click or F12 on a `[[wiki link]]` in a note.
+    FollowLink(String),
 }
 
 impl EventEmitter<EditorEvent> for EditorView {}
@@ -168,6 +171,43 @@ impl EditorView {
             _blink: blink,
             autosave: None,
         }
+    }
+
+    /// Markdown files are notes: their `[[links]]` are clickable.
+    pub fn is_note(&self) -> bool {
+        self.path().is_some_and(|p| reicod_notes::is_note(&p))
+    }
+
+    /// The `[[link]]` under a character index, as its target.
+    fn link_at(&self, idx: usize) -> Option<String> {
+        let buffer = self.state.buffer();
+        let line = buffer.char_to_line(idx);
+        let col = idx - buffer.line_to_char(line);
+        let text = buffer.line_text(line);
+        let byte = char_to_byte(&text, col);
+        reicod_notes::parse(&text)
+            .links
+            .into_iter()
+            .find(|l| l.range.start <= byte && byte <= l.range.end)
+            .map(|l| l.target)
+    }
+
+    fn follow_link(&mut self, _: &FollowLink, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_note() {
+            return;
+        }
+        let cursor = self.state.selection().head;
+        if let Some(target) = self.link_at(cursor) {
+            cx.emit(EditorEvent::FollowLink(target));
+        }
+    }
+
+    /// Puts the cursor at the start of a 0-based line and scrolls to it.
+    pub fn go_to_line(&mut self, line: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let buffer = self.state.buffer();
+        let line = line.min(buffer.len_lines().saturating_sub(1));
+        let pos = buffer.line_to_char(line);
+        self.update_state(window, cx, |s| s.select_range(pos..pos));
     }
 
     /// Autosave applies only to files on disk with unsaved changes.
@@ -487,6 +527,12 @@ impl EditorView {
     ) {
         window.focus(&self.focus_handle, cx);
         let idx = self.index_for_point(event.position);
+        if event.modifiers.secondary(cx) && event.click_count == 1 && self.is_note() {
+            if let Some(target) = self.link_at(idx) {
+                cx.emit(EditorEvent::FollowLink(target));
+                return;
+            }
+        }
         self.update_state(window, cx, |s| match event.click_count {
             2 => s.select_word_at(idx),
             3 => s.select_line_at(idx),
@@ -824,6 +870,7 @@ impl Render for EditorView {
         gpui::div()
             .on_action(cx.listener(Self::find))
             .on_action(cx.listener(Self::find_and_replace))
+            .on_action(cx.listener(Self::follow_link))
             .size_full()
             .flex()
             .flex_col()
@@ -889,6 +936,7 @@ impl Element for EditorElement {
         let theme = theme(cx).clone();
         let options = crate::settings::get(cx).editor.clone();
         let editor = self.editor.read(cx);
+        let is_note = editor.is_note();
         let state = &editor.state;
         let buffer = state.buffer();
         let focused = editor.focus_handle.is_focused(window);
@@ -999,14 +1047,24 @@ impl Element for EditorElement {
                     ))
                 })
                 .collect();
-            let underline = marked
+            let mut colors = colors;
+            let mut underlines: Vec<Range<usize>> = marked
                 .as_ref()
                 .filter(|m| m.start < line_start + line_len && m.end > line_start)
                 .map(|m| {
                     char_to_byte(&text, m.start.saturating_sub(line_start))
                         ..char_to_byte(&text, (m.end - line_start).min(line_len))
-                });
-            let runs = text_runs(text.len(), &colors, underline, theme.text, &run);
+                })
+                .into_iter()
+                .collect();
+            // [[links]] in notes: accent and underline, over the syntax colors
+            if is_note && text.contains("[[") {
+                for link in reicod_notes::parse(&text).links {
+                    colors.insert(0, (link.range.clone(), theme.text_accent));
+                    underlines.push(link.range);
+                }
+            }
+            let runs = text_runs(text.len(), &colors, &underlines, theme.text, &run);
             let shaped = text_system.shape_line(text.clone().into(), font_size, &runs, None);
 
             let y = text_bounds.top() + line_height * line as f32 - scroll.y;
@@ -1261,7 +1319,7 @@ pub(crate) fn utf16_to_char_in(text: &str, utf16: usize) -> usize {
 fn text_runs(
     len: usize,
     colors: &[(Range<usize>, Hsla)],
-    underline: Option<Range<usize>>,
+    underlines: &[Range<usize>],
     default: Hsla,
     run: &impl Fn(usize, Hsla) -> TextRun,
 ) -> Vec<TextRun> {
@@ -1269,7 +1327,7 @@ fn text_runs(
     for (range, _) in colors {
         bounds.extend([range.start, range.end]);
     }
-    if let Some(u) = &underline {
+    for u in underlines {
         bounds.extend([u.start, u.end]);
     }
     bounds.sort_unstable();
@@ -1286,10 +1344,7 @@ fn text_runs(
             .find(|(r, _)| r.start <= start && end <= r.end)
             .map_or(default, |(_, c)| *c);
         let mut text_run = run(end - start, color);
-        if underline
-            .as_ref()
-            .is_some_and(|u| u.start <= start && end <= u.end)
-        {
+        if underlines.iter().any(|u| u.start <= start && end <= u.end) {
             text_run.underline = Some(UnderlineStyle {
                 thickness: px(1.),
                 color: Some(color),

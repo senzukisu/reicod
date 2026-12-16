@@ -7,6 +7,7 @@ members = [
     "crates/reicod-syntax",
     "crates/reicod-terminal",
     "crates/reicod-github",
+    "crates/reicod-notes",
     "crates/reicod-setup",
     "crates/reicod-ui",
     "crates/reicod-workspace",
@@ -27,6 +28,7 @@ reicod-settings = { path = "crates/reicod-settings" }
 reicod-syntax = { path = "crates/reicod-syntax" }
 reicod-terminal = { path = "crates/reicod-terminal" }
 reicod-github = { path = "crates/reicod-github" }
+reicod-notes = { path = "crates/reicod-notes" }
 reicod-ui = { path = "crates/reicod-ui" }
 reicod-workspace = { path = "crates/reicod-workspace" }
 

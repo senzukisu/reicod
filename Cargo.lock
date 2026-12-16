@@ -4095,6 +4095,7 @@ dependencies = [
  "log",
  "reicod-editor",
  "reicod-github",
+ "reicod-notes",
  "reicod-settings",
  "reicod-syntax",
  "reicod-terminal",
@@ -4123,6 +4124,13 @@ dependencies = [
  "serde",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "reicod-notes"
+version = "0.2.2"
+dependencies = [
+ "ignore",
 ]
 
 [[package]]
