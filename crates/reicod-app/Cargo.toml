@@ -14,6 +14,7 @@ path = "src/main.rs"
 reicod-editor.workspace = true
 reicod-settings.workspace = true
 reicod-syntax.workspace = true
+reicod-terminal.workspace = true
 reicod-ui.workspace = true
 reicod-workspace.workspace = true
 
@@ -21,6 +22,7 @@ gpui.workspace = true
 gpui_platform.workspace = true
 unicode-segmentation.workspace = true
 anyhow.workspace = true
+async-channel.workspace = true
 log.workspace = true
 env_logger.workspace = true
 

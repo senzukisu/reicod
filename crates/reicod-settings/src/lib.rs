@@ -15,6 +15,7 @@ pub struct Settings {
     pub editor: EditorSettings,
     /// Keyed by language name, e.g. `[languages.Rust]`.
     pub languages: BTreeMap<String, LanguageSettings>,
+    pub terminal: TerminalSettings,
     pub ai: AiSettings,
 }
 
@@ -41,6 +42,17 @@ pub struct EditorSettings {
     pub font_size: f32,
     pub line_height: f32,
     pub tab_size: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TerminalSettings {
+    /// Program to run; by default PowerShell on Windows, `$SHELL` elsewhere.
+    pub shell: Option<String>,
+    pub args: Vec<String>,
+    /// Editor font when not set.
+    pub font_family: Option<String>,
+    pub font_size: Option<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -163,6 +175,7 @@ impl Default for Settings {
             ui: UiSettings::default(),
             editor: EditorSettings::default(),
             languages: BTreeMap::new(),
+            terminal: TerminalSettings::default(),
             ai: AiSettings::default(),
         }
     }
@@ -217,6 +230,7 @@ impl Settings {
         let (min, max) = FONT_SIZE_RANGE;
         settings.ui.font_size = settings.ui.font_size.clamp(min, max);
         settings.editor.font_size = settings.editor.font_size.clamp(min, max);
+        settings.terminal.font_size = settings.terminal.font_size.map(|s| s.clamp(min, max));
         let (min, max) = LINE_HEIGHT_RANGE;
         settings.editor.line_height = settings.editor.line_height.clamp(min, max);
         let (min, max) = TAB_SIZE_RANGE;
@@ -363,6 +377,11 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 # path_suffixes = ["rs.in"]
 # enabled = true
 
+# [terminal]
+# shell = "pwsh.exe"
+# args = ["-NoLogo"]
+# font_size = 13
+
 # ИИ-агенты. Ключи не храним в файле, только имя переменной окружения.
 # [ai]
 # default_agent = "Claude"
@@ -410,6 +429,20 @@ mod tests {
     fn empty_and_default_file_give_defaults() {
         assert_eq!(Settings::parse("").unwrap(), Settings::default());
         assert_eq!(Settings::parse(DEFAULT_FILE).unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn terminal_section() {
+        let settings =
+            Settings::parse("[terminal]\nshell = \"bash\"\nargs = [\"-l\"]\nfont_size = 99")
+                .unwrap();
+        assert_eq!(settings.terminal.shell.as_deref(), Some("bash"));
+        assert_eq!(settings.terminal.args, ["-l"]);
+        assert_eq!(settings.terminal.font_size, Some(FONT_SIZE_RANGE.1));
+        assert_eq!(
+            Settings::parse("").unwrap().terminal,
+            TerminalSettings::default()
+        );
     }
 
     #[test]

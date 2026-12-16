@@ -5,6 +5,7 @@ members = [
     "crates/reicod-editor",
     "crates/reicod-settings",
     "crates/reicod-syntax",
+    "crates/reicod-terminal",
     "crates/reicod-ui",
     "crates/reicod-workspace",
 ]
@@ -21,14 +22,15 @@ publish = false
 reicod-editor = { path = "crates/reicod-editor" }
 reicod-settings = { path = "crates/reicod-settings" }
 reicod-syntax = { path = "crates/reicod-syntax" }
+reicod-terminal = { path = "crates/reicod-terminal" }
 reicod-ui = { path = "crates/reicod-ui" }
 reicod-workspace = { path = "crates/reicod-workspace" }
 
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
 
-# LF-only line breaks; CRLF is normalized by the buffer
 regex = "1.13.2"
+# LF-only line breaks; CRLF is normalized by the buffer
 ropey = { version = "1.6", default-features = false, features = ["simd"] }
 unicode-segmentation = "1.12"
 ignore = "0.4"
@@ -37,6 +39,8 @@ anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 toml = "1.2"
 toml_edit = "0.25"
+alacritty_terminal = { version = "0.26.0", default-features = false }
+async-channel = "2.5.0"
 
 tree-sitter = "0.27.3"
 tree-sitter-rust = "0.24.2"

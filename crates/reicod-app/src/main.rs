@@ -10,6 +10,8 @@ mod pane;
 mod picker;
 mod settings;
 mod settings_window;
+mod terminal_panel;
+mod terminal_view;
 mod text_input;
 mod title_bar;
 mod workspace;

@@ -38,6 +38,8 @@ pub fn bind_keys(cx: &mut App) {
             Box::new(ws::ToggleFileFinder),
             Some(WORKSPACE),
         ),
+        ("ctrl-`", Box::new(ws::ToggleTerminal), Some(WORKSPACE)),
+        ("ctrl-shift-`", Box::new(ws::NewTerminal), Some(WORKSPACE)),
         ("up", Box::new(picker::SelectPrev), Some(PICKER)),
         ("down", Box::new(picker::SelectNext), Some(PICKER)),
         ("enter", Box::new(picker::Confirm), Some(PICKER)),

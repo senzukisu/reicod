@@ -13,6 +13,7 @@ use crate::editor_view::{EditorEvent, EditorView};
 use crate::file_tree_panel::{FileTreeEvent, FileTreePanel};
 use crate::pane::{self, Pane, PaneEvent};
 use crate::picker::{Picker, PickerEvent, PickerItem};
+use crate::terminal_panel::{self, TerminalPanel, TerminalPanelEvent};
 use crate::title_bar::{self, TitleBar};
 use crate::{editor_view as editor, Quit};
 
@@ -27,7 +28,9 @@ actions!(
         FocusEditor,
         RefreshFileTree,
         ToggleCommandPalette,
-        ToggleFileFinder
+        ToggleFileFinder,
+        ToggleTerminal,
+        NewTerminal
     ]
 );
 
@@ -56,6 +59,8 @@ fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Обновить дерево файлов", Box::new(RefreshFileTree)),
         ("Настройки", Box::new(OpenSettings)),
         ("Открыть settings.toml", Box::new(OpenSettingsFile)),
+        ("Терминал", Box::new(ToggleTerminal)),
+        ("Новый терминал", Box::new(NewTerminal)),
         ("Сменить тему", Box::new(ToggleTheme)),
         ("Выход", Box::new(Quit)),
     ]
@@ -85,6 +90,8 @@ pub struct Workspace {
     _subscriptions: Vec<Subscription>,
     pane_subscriptions: Vec<(Entity<Pane>, Vec<Subscription>)>,
     modal: Option<Modal>,
+    terminal_panel: Entity<TerminalPanel>,
+    terminal_open: bool,
 }
 
 impl Workspace {
@@ -121,6 +128,20 @@ impl Workspace {
             false
         });
 
+        let terminal_panel = cx.new(TerminalPanel::new);
+        let mut subscriptions = subscriptions;
+        subscriptions.push(cx.subscribe_in(
+            &terminal_panel,
+            window,
+            |this, _, event, window, cx| match event {
+                TerminalPanelEvent::Empty => {
+                    this.terminal_open = false;
+                    this.active_pane.read(cx).focus_target(cx).focus(window, cx);
+                    cx.notify();
+                }
+            },
+        ));
+
         let pane = cx.new(|cx| Pane::new(window, cx));
         let mut this = Self {
             focus_handle: cx.focus_handle(),
@@ -132,6 +153,8 @@ impl Workspace {
             _subscriptions: subscriptions,
             pane_subscriptions: Vec::new(),
             modal: None,
+            terminal_panel,
+            terminal_open: false,
         };
         this.watch_pane(&pane, window, cx);
         this
@@ -618,6 +641,31 @@ impl Workspace {
         .detach();
     }
 
+    fn toggle_terminal(&mut self, _: &ToggleTerminal, window: &mut Window, cx: &mut Context<Self>) {
+        let panel = self.terminal_panel.clone();
+        if self.terminal_open && panel.read(cx).contains_focus(window, cx) {
+            self.terminal_open = false;
+            self.active_pane.read(cx).focus_target(cx).focus(window, cx);
+        } else {
+            self.terminal_open = true;
+            if panel.read(cx).is_empty() {
+                let cwd = self.file_tree.read(cx).root_path();
+                panel.update(cx, |panel, cx| panel.add_terminal(cwd, window, cx));
+            } else {
+                panel.read(cx).focus_target(cx).focus(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn new_terminal(&mut self, _: &NewTerminal, window: &mut Window, cx: &mut Context<Self>) {
+        self.terminal_open = true;
+        let cwd = self.file_tree.read(cx).root_path();
+        self.terminal_panel
+            .update(cx, |panel, cx| panel.add_terminal(cwd, window, cx));
+        cx.notify();
+    }
+
     fn render_member(&self, member: &Member<Entity<Pane>>, cx: &App) -> AnyElement {
         let theme = theme(cx);
         match member {
@@ -682,6 +730,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::close_menu))
             .on_action(cx.listener(Self::toggle_command_palette))
             .on_action(cx.listener(Self::toggle_file_finder))
+            .on_action(cx.listener(Self::toggle_terminal))
+            .on_action(cx.listener(Self::new_terminal))
             .relative()
             .size_full()
             .flex()
@@ -705,7 +755,23 @@ impl Render for Workspace {
                             .border_color(theme.border)
                             .child(self.file_tree.clone()),
                     )
-                    .child(div().flex_1().min_w_0().h_full().flex().child(editor_area)),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .flex()
+                            .flex_col()
+                            .child(div().flex_1().min_h_0().flex().child(editor_area))
+                            .when(self.terminal_open, |el| {
+                                el.child(
+                                    div()
+                                        .h(px(terminal_panel::DEFAULT_HEIGHT))
+                                        .flex_none()
+                                        .child(self.terminal_panel.clone()),
+                                )
+                            }),
+                    ),
             )
             .child(self.render_status_bar(cx))
             .children(self.modal.as_ref().map(|modal| {
