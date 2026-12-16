@@ -1,47 +1,47 @@
-name: 🐞 Ошибка / Bug
-description: Что-то работает не так / Something doesn't work
+name: 🐞 Bug
+description: Something doesn't work
 labels: [bug]
 body:
   - type: textarea
     id: what
     attributes:
-      label: Что случилось / What happened
-      description: И что вы ожидали увидеть / And what you expected instead
+      label: What happened
+      description: And what you expected instead
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Как повторить / Steps to reproduce
+      label: Steps to reproduce
       placeholder: |
-        1. Открыть папку…
-        2. Нажать…
+        1. Open a folder…
+        2. Press…
   - type: dropdown
     id: area
     attributes:
-      label: Где / Where
+      label: Where
       options:
-        - Редактор / Editor
-        - Заметки / Notes
-        - Терминал / Terminal
+        - Editor
+        - Notes
+        - Terminal
         - Git
-        - Настройки / Settings
-        - Установщик и обновления / Installer & updates
-        - Другое / Other
+        - Settings
+        - Installer & updates
+        - Other
   - type: input
     id: version
     attributes:
-      label: Версия / Version
-      description: Настройки → О ReiCod / Settings → About ReiCod
+      label: Version
+      description: Settings → About ReiCod
       placeholder: "0.2.2"
     validations:
       required: true
   - type: input
     id: os
     attributes:
-      label: Система / OS
+      label: OS
       placeholder: Windows 11
   - type: textarea
     id: extra
     attributes:
-      label: Скриншоты, логи / Screenshots, logs
+      label: Screenshots, logs

@@ -1,20 +1,20 @@
-name: 💡 Идея / Idea
-description: Новая возможность или улучшение / A new feature or an improvement
+name: 💡 Idea
+description: A new feature or an improvement
 labels: [idea]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Чего не хватает / What's missing
-      description: Какую задачу это решит / What it would help you do
+      label: What's missing
+      description: What it would help you do
     validations:
       required: true
   - type: textarea
     id: solution
     attributes:
-      label: Как это могло бы выглядеть / How it could work
+      label: How it could work
   - type: textarea
     id: elsewhere
     attributes:
-      label: Где это уже есть / Seen elsewhere
-      description: Ссылки, скриншоты из других программ / Links or screenshots from other apps
+      label: Seen elsewhere
+      description: Links or screenshots from other apps

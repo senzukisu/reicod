@@ -1,22 +1,22 @@
-name: 🐢 Медленно / Performance
-description: Тормозит, долго открывается, много памяти / Slow, laggy or heavy on memory
+name: 🐢 Performance
+description: Slow, laggy or heavy on memory
 labels: [performance]
 body:
   - type: textarea
     id: what
     attributes:
-      label: Что медленно / What is slow
-      description: Насколько — секунды, МБ памяти / How much — seconds, MB of memory
+      label: What is slow
+      description: How much — seconds, MB of memory
     validations:
       required: true
   - type: textarea
     id: size
     attributes:
-      label: Размер файла или проекта / File or project size
-      placeholder: 50 000 строк, 3 000 файлов / 50k lines, 3k files
+      label: File or project size
+      placeholder: 50k lines, 3k files
   - type: input
     id: version
     attributes:
-      label: Версия / Version
+      label: Version
     validations:
       required: true

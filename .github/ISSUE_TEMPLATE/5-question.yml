@@ -1,10 +1,10 @@
-name: ❓ Вопрос / Question
-description: Как что-то сделать в ReiCod / How to do something in ReiCod
+name: ❓ Question
+description: How to do something in ReiCod
 labels: [question]
 body:
   - type: textarea
     id: question
     attributes:
-      label: Вопрос / Question
+      label: Question
     validations:
       required: true
