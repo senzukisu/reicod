@@ -2,9 +2,9 @@
 
 [Русская версия](docs/ru/CHANGELOG.md). The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each stage of the roadmap
-is one version: 0.3, 0.4 and so on. 0.2.2 is the last patch-style version.
+is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, like 0.3.1.
 
-## [Unreleased]
+## [0.3.1] «Marginalia» — 2026-12-16
 
 ### Fixed
 - The GitHub avatar now shows on networks that often drop connections to GitHub's
@@ -133,7 +133,8 @@ The first version: a window, a file tree and an editor.
 - A `.gitignore`-aware file tree you can drive from the keyboard.
 - Dark and light themes.
 
-[Unreleased]: https://github.com/senzukisu/reicod/compare/v0.2.2...HEAD
+[0.3.1]: https://github.com/senzukisu/reicod/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/senzukisu/reicod/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/senzukisu/reicod/compare/v0.2.0...v0.2.2
 [0.2.0]: https://github.com/senzukisu/reicod/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/senzukisu/reicod/compare/v0.1.0...v0.1.1

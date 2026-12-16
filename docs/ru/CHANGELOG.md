@@ -1,9 +1,9 @@
 # Changelog
 
 Английская версия — [CHANGELOG.md](../../CHANGELOG.md). Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/). Каждый этап плана —
-одна версия: 0.3, 0.4 и так далее. 0.2.2 — последняя версия с третьей цифрой.
+одна версия: 0.3, 0.4 и так далее. Исправления между этапами получают третью цифру, как 0.3.1.
 
-## [Unreleased]
+## [0.3.1] «Marginalia» — 2026-12-16
 
 ### Исправлено
 - Аватарка GitHub появляется и в сетях, где соединение с сервером картинок GitHub часто
@@ -155,7 +155,8 @@
 - Строка состояния, вопрос о несохранённых изменениях, Ctrl+O.
 - Тёмная и светлая темы, свой заголовок окна.
 
-[Unreleased]: https://github.com/senzukisu/reicod/compare/v0.2.2...HEAD
+[0.3.1]: https://github.com/senzukisu/reicod/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/senzukisu/reicod/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/senzukisu/reicod/compare/v0.2.0...v0.2.2
 [0.2.0]: https://github.com/senzukisu/reicod/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/senzukisu/reicod/compare/v0.1.0...v0.1.1
