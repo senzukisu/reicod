@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use crate::editor_view::{self as editor, KEY_CONTEXT as EDITOR};
 use crate::file_tree_panel::{self as tree, KEY_CONTEXT as TREE};
+use crate::pane::{self, KEY_CONTEXT as PANE};
 use crate::text_input::KEY_CONTEXT as TEXT_INPUT;
 use crate::workspace::{self as ws, KEY_CONTEXT as WORKSPACE};
 use crate::Quit;
@@ -23,6 +24,25 @@ pub fn bind_keys(cx: &mut App) {
             "secondary-k secondary-t",
             Box::new(ws::ToggleTheme),
             Some(WORKSPACE),
+        ),
+        ("secondary-w", Box::new(pane::CloseActiveItem), Some(PANE)),
+        ("ctrl-tab", Box::new(pane::ActivateNextItem), Some(PANE)),
+        (
+            "ctrl-shift-tab",
+            Box::new(pane::ActivatePrevItem),
+            Some(PANE),
+        ),
+        (
+            "ctrl-pagedown",
+            Box::new(pane::ActivateNextItem),
+            Some(PANE),
+        ),
+        ("ctrl-pageup", Box::new(pane::ActivatePrevItem), Some(PANE)),
+        ("secondary-\\", Box::new(pane::SplitRight), Some(PANE)),
+        (
+            "secondary-k secondary-\\",
+            Box::new(pane::SplitDown),
+            Some(PANE),
         ),
         ("up", Box::new(tree::SelectPrev), Some(TREE)),
         ("down", Box::new(tree::SelectNext), Some(TREE)),

@@ -5,6 +5,7 @@ mod editor_view;
 mod file_tree_panel;
 mod keymap;
 mod languages;
+mod pane;
 mod settings;
 mod settings_window;
 mod text_input;

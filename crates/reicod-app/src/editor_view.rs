@@ -60,6 +60,7 @@ actions!(
 
 pub const KEY_CONTEXT: &str = "Editor";
 
+#[derive(Clone)]
 pub enum EditorEvent {
     Saved(PathBuf),
     SaveFailed(String),
@@ -193,21 +194,26 @@ impl EditorView {
         Some(Bounds::new(origin, size(px(2.), layout.line_height)))
     }
 
-    /// Save without emitting events (used by the "save changes?" prompt).
-    pub fn save_now(&mut self) -> Result<(), reicod_editor::BufferError> {
-        self.state.buffer_mut().save()
+    fn save(&mut self, _: &Save, _: &mut Window, cx: &mut Context<Self>) {
+        self.save_and_notify(cx);
     }
 
-    fn save(&mut self, _: &Save, _: &mut Window, cx: &mut Context<Self>) {
-        match self.state.buffer_mut().save() {
+    /// Saves and reports the result through `EditorEvent`.
+    pub fn save_and_notify(&mut self, cx: &mut Context<Self>) -> bool {
+        let saved = match self.state.buffer_mut().save() {
             Ok(()) => {
                 if let Some(path) = self.path() {
                     cx.emit(EditorEvent::Saved(path));
                 }
+                true
             }
-            Err(err) => cx.emit(EditorEvent::SaveFailed(err.to_string())),
-        }
+            Err(err) => {
+                cx.emit(EditorEvent::SaveFailed(err.to_string()));
+                false
+            }
+        };
         cx.notify();
+        saved
     }
 
     fn on_mouse_down(

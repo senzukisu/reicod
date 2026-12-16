@@ -1,15 +1,17 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    actions, div, prelude::*, px, App, Context, Entity, FocusHandle, Focusable, PathPromptOptions,
-    PromptLevel, SharedString, Subscription, Window,
+    actions, div, prelude::*, px, AnyElement, App, Context, Entity, FocusHandle, Focusable,
+    PathPromptOptions, PromptLevel, SharedString, Subscription, Window,
 };
 use reicod_editor::{Buffer, LineEnding};
 use reicod_settings::ThemeMode;
 use reicod_ui::theme;
+use reicod_workspace::pane_group::{Member, PaneGroup, SplitAxis};
 
 use crate::editor_view::{EditorEvent, EditorView};
 use crate::file_tree_panel::{FileTreeEvent, FileTreePanel};
+use crate::pane::{Pane, PaneEvent};
 use crate::title_bar::{self, TitleBar};
 
 actions!(
@@ -31,11 +33,12 @@ pub struct Workspace {
     focus_handle: FocusHandle,
     title_bar: Entity<TitleBar>,
     file_tree: Entity<FileTreePanel>,
-    editor: Option<Entity<EditorView>>,
+    panes: PaneGroup<Entity<Pane>>,
+    active_pane: Entity<Pane>,
     /// Shown in the status bar (save errors etc.).
     message: Option<SharedString>,
     _subscriptions: Vec<Subscription>,
-    editor_subscriptions: Vec<Subscription>,
+    pane_subscriptions: Vec<(Entity<Pane>, Vec<Subscription>)>,
 }
 
 impl Workspace {
@@ -65,24 +68,148 @@ impl Workspace {
             let Some(this) = this.upgrade() else {
                 return true;
             };
-            if !this.read(cx).has_unsaved_changes(cx) {
+            if this.read(cx).dirty_editors(cx).is_empty() {
                 return true;
             }
-            this.update(cx, |this, cx| {
-                this.confirm_discard(window, cx, |_, window, _| window.remove_window())
-            });
+            this.update(cx, |this, cx| this.confirm_close_window(window, cx));
             false
         });
 
-        Self {
+        let pane = cx.new(|cx| Pane::new(window, cx));
+        let mut this = Self {
             focus_handle: cx.focus_handle(),
             title_bar,
             file_tree,
-            editor: None,
+            panes: PaneGroup::new(pane.clone()),
+            active_pane: pane.clone(),
             message: None,
             _subscriptions: subscriptions,
-            editor_subscriptions: Vec::new(),
+            pane_subscriptions: Vec::new(),
+        };
+        this.watch_pane(&pane, window, cx);
+        this
+    }
+
+    fn watch_pane(&mut self, pane: &Entity<Pane>, window: &mut Window, cx: &mut Context<Self>) {
+        let subscriptions = vec![
+            cx.observe_in(pane, window, |this, _, window, cx| {
+                this.update_window_title(window, cx);
+                cx.notify();
+            }),
+            cx.subscribe_in(pane, window, Self::handle_pane_event),
+        ];
+        self.pane_subscriptions.push((pane.clone(), subscriptions));
+    }
+
+    fn handle_pane_event(
+        &mut self,
+        pane: &Entity<Pane>,
+        event: &PaneEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            PaneEvent::Focused => {
+                if self.active_pane != *pane {
+                    self.active_pane = pane.clone();
+                    self.update_window_title(window, cx);
+                    cx.notify();
+                }
+            }
+            PaneEvent::Split(axis) => self.split_pane(pane.clone(), *axis, window, cx),
+            PaneEvent::Empty => {
+                if self.panes.remove(pane) {
+                    self.pane_subscriptions.retain(|(p, _)| p != pane);
+                    if self.active_pane == *pane {
+                        self.active_pane = self.panes.panes()[0].clone();
+                    }
+                    self.active_pane.read(cx).focus_target(cx).focus(window, cx);
+                }
+                self.update_window_title(window, cx);
+                cx.notify();
+            }
+            PaneEvent::Editor(event) => {
+                self.message = Some(match event {
+                    EditorEvent::Saved(path) => {
+                        if crate::settings::is_settings_file(path, cx) {
+                            crate::settings::reload(cx);
+                        }
+                        format!("Сохранено: {}", path.display()).into()
+                    }
+                    EditorEvent::SaveFailed(err) => format!("Ошибка сохранения: {err}").into(),
+                });
+                cx.notify();
+            }
         }
+    }
+
+    /// A new pane next to `pane`; the active tab moves there if something stays behind.
+    fn split_pane(
+        &mut self,
+        pane: Entity<Pane>,
+        axis: SplitAxis,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let new_pane = cx.new(|cx| Pane::new(window, cx));
+        self.watch_pane(&new_pane, window, cx);
+        self.panes.split(&pane, new_pane.clone(), axis);
+
+        let moved = pane
+            .read(cx)
+            .active_item()
+            .cloned()
+            .filter(|_| pane.read(cx).items().len() > 1);
+        if let Some(item) = moved {
+            pane.update(cx, |pane, cx| pane.take_item(&item, window, cx));
+            new_pane.update(cx, |pane, cx| pane.add_item(item, window, cx));
+        }
+        self.active_pane = new_pane.clone();
+        new_pane.read(cx).focus_target(cx).focus(window, cx);
+        cx.notify();
+    }
+
+    pub fn active_editor(&self, cx: &App) -> Option<Entity<EditorView>> {
+        self.active_pane.read(cx).active_item().cloned()
+    }
+
+    fn dirty_editors(&self, cx: &App) -> Vec<Entity<EditorView>> {
+        self.panes
+            .panes()
+            .iter()
+            .flat_map(|pane| pane.read(cx).items().to_vec())
+            .filter(|item| item.read(cx).is_dirty())
+            .collect()
+    }
+
+    fn confirm_close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let dirty = self.dirty_editors(cx);
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            &format!(
+                "Несохранённых файлов: {}. Сохранить перед закрытием?",
+                dirty.len()
+            ),
+            Some("Если не сохранить, изменения будут потеряны."),
+            &["Сохранить все", "Не сохранять", "Отмена"],
+            cx,
+        );
+        cx.spawn_in(window, async move |_, cx| {
+            let Ok(choice) = answer.await else { return };
+            let _ = cx.update(|window, cx| match choice {
+                0 => {
+                    let saved = dirty
+                        .iter()
+                        .all(|e| e.update(cx, |e, cx| e.save_and_notify(cx)));
+                    if saved {
+                        window.remove_window();
+                    }
+                }
+                1 => window.remove_window(),
+                _ => {}
+            });
+        })
+        .detach();
     }
 
     pub fn open_folder_path(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) {
@@ -104,22 +231,15 @@ impl Workspace {
     }
 
     pub fn open_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let already_open = self
-            .editor
-            .as_ref()
-            .is_some_and(|e| e.read(cx).path().as_deref() == Some(&path));
-        if already_open {
-            self.focus_editor(&FocusEditor, window, cx);
-        } else if self.has_unsaved_changes(cx) {
-            self.confirm_discard(window, cx, move |this, window, cx| {
-                this.open_file_now(path, window, cx)
-            });
-        } else {
-            self.open_file_now(path, window, cx);
+        // one tab per file: if it's open in any pane, go there
+        for pane in self.panes.panes() {
+            if let Some(ix) = pane.read(cx).item_for_path(&path, cx) {
+                pane.update(cx, |pane, cx| pane.activate(ix, window, cx));
+                self.active_pane = pane;
+                return;
+            }
         }
-    }
 
-    fn open_file_now(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let buffer = match Buffer::open(&path) {
             Ok(buffer) => buffer,
             Err(err) => {
@@ -128,78 +248,13 @@ impl Workspace {
                 return;
             }
         };
-
         let editor = cx.new(|cx| EditorView::new(buffer, cx));
-        self.editor_subscriptions = vec![
-            cx.observe_in(&editor, window, |this, _, window, cx| {
-                this.update_window_title(window, cx);
-                cx.notify();
-            }),
-            cx.subscribe(&editor, |this, _, event: &EditorEvent, cx| {
-                this.message = Some(match event {
-                    EditorEvent::Saved(path) => {
-                        if crate::settings::is_settings_file(path, cx) {
-                            crate::settings::reload(cx);
-                        }
-                        format!("Сохранено: {}", path.display()).into()
-                    }
-                    EditorEvent::SaveFailed(err) => format!("Ошибка сохранения: {err}").into(),
-                });
-                cx.notify();
-            }),
-        ];
-        editor.focus_handle(cx).focus(window, cx);
-        self.editor = Some(editor);
+        self.active_pane
+            .update(cx, |pane, cx| pane.add_item(editor, window, cx));
         self.message = None;
         self.file_tree.update(cx, |tree, cx| tree.reveal(&path, cx));
         self.update_window_title(window, cx);
         cx.notify();
-    }
-
-    fn has_unsaved_changes(&self, cx: &App) -> bool {
-        self.editor.as_ref().is_some_and(|e| e.read(cx).is_dirty())
-    }
-
-    /// Asks "save changes?" and runs `then` unless the user cancels.
-    fn confirm_discard(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
-    ) {
-        let Some(editor) = self.editor.clone() else {
-            return;
-        };
-        let name = editor
-            .read(cx)
-            .path()
-            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-            .unwrap_or_else(|| "без имени".into());
-        let answer = window.prompt(
-            PromptLevel::Warning,
-            &format!("Сохранить изменения в «{name}»?"),
-            Some("Если не сохранить, изменения будут потеряны."),
-            &["Сохранить", "Не сохранять", "Отмена"],
-            cx,
-        );
-        cx.spawn_in(window, async move |this, cx| {
-            let Ok(choice) = answer.await else { return };
-            let _ = this.update_in(cx, |this, window, cx| {
-                match choice {
-                    0 => {
-                        if let Err(err) = editor.update(cx, |e, _| e.save_now()) {
-                            this.message = Some(format!("Ошибка сохранения: {err}").into());
-                            cx.notify();
-                            return;
-                        }
-                    }
-                    1 => {}
-                    _ => return,
-                }
-                then(this, window, cx);
-            });
-        })
-        .detach();
     }
 
     fn update_title_bar(&self, cx: &mut Context<Self>) {
@@ -216,7 +271,7 @@ impl Workspace {
     /// The OS window title (taskbar, Alt+Tab): "file ● — project — ReiCod".
     fn update_window_title(&self, window: &mut Window, cx: &App) {
         let mut parts = Vec::new();
-        if let Some(editor) = &self.editor {
+        if let Some(editor) = self.active_editor(cx) {
             let editor = editor.read(cx);
             if let Some(name) = editor
                 .path()
@@ -300,9 +355,7 @@ impl Workspace {
     }
 
     fn focus_editor(&mut self, _: &FocusEditor, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(editor) = &self.editor {
-            editor.focus_handle(cx).focus(window, cx);
-        }
+        self.active_pane.read(cx).focus_target(cx).focus(window, cx);
     }
 
     fn refresh_file_tree(&mut self, _: &RefreshFileTree, _: &mut Window, cx: &mut Context<Self>) {
@@ -319,7 +372,7 @@ impl Workspace {
         let mut left = div().flex().items_center().gap_3();
         let mut right = div().flex().items_center().gap_3();
 
-        if let Some(editor) = &self.editor {
+        if let Some(editor) = self.active_editor(cx) {
             let editor = editor.read(cx);
             let state = editor.state();
             if let Some(path) = editor.path() {
@@ -369,41 +422,43 @@ impl Workspace {
             .child(right)
     }
 
-    fn render_welcome(&self, cx: &App) -> impl IntoElement {
+    fn render_member(&self, member: &Member<Entity<Pane>>, cx: &App) -> AnyElement {
         let theme = theme(cx);
-        let hint = |keys: &'static str, what: &'static str| {
-            div()
-                .flex()
-                .gap_4()
-                .child(
-                    div()
-                        .w(px(150.))
-                        .text_right()
-                        .text_color(theme.text_muted)
-                        .child(keys),
-                )
-                .child(div().text_color(theme.text).child(what))
-        };
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap_2()
-            .bg(theme.editor_background)
-            .child(
+        match member {
+            Member::Pane(pane) => {
+                let active = *pane == self.active_pane && self.panes.panes().len() > 1;
                 div()
-                    .mb_4()
-                    .text_2xl()
-                    .text_color(theme.text_muted)
-                    .child("ReiCod"),
-            )
-            .child(hint("Ctrl+O", "Открыть папку"))
-            .child(hint("Ctrl+Shift+E", "Дерево файлов"))
-            .child(hint("Ctrl+S", "Сохранить"))
-            .child(hint("Ctrl+,", "Настройки"))
-            .child(hint("Ctrl+K Ctrl+T", "Сменить тему"))
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .size_full()
+                    .border_t_2()
+                    .border_color(if active {
+                        theme.text_accent
+                    } else {
+                        gpui::transparent_black()
+                    })
+                    .child(pane.clone())
+                    .into_any_element()
+            }
+            Member::Split { axis, members } => {
+                let mut row = div().flex_1().min_w_0().min_h_0().size_full().flex();
+                if *axis == SplitAxis::Vertical {
+                    row = row.flex_col();
+                }
+                for (ix, member) in members.iter().enumerate() {
+                    if ix > 0 {
+                        let line = div().flex_none().bg(theme.border);
+                        row = row.child(match axis {
+                            SplitAxis::Horizontal => line.w(px(1.)).h_full(),
+                            SplitAxis::Vertical => line.h(px(1.)).w_full(),
+                        });
+                    }
+                    row = row.child(self.render_member(member, cx));
+                }
+                row.into_any_element()
+            }
+        }
     }
 }
 
@@ -416,10 +471,7 @@ impl Focusable for Workspace {
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx).clone();
-        let editor_area = match &self.editor {
-            Some(editor) => div().size_full().child(editor.clone()),
-            None => div().size_full().child(self.render_welcome(cx)),
-        };
+        let editor_area = self.render_member(self.panes.root(), cx);
 
         div()
             .key_context(KEY_CONTEXT)
@@ -454,7 +506,7 @@ impl Render for Workspace {
                             .border_color(theme.border)
                             .child(self.file_tree.clone()),
                     )
-                    .child(div().flex_1().min_w_0().h_full().child(editor_area)),
+                    .child(div().flex_1().min_w_0().h_full().flex().child(editor_area)),
             )
             .child(self.render_status_bar(cx))
     }

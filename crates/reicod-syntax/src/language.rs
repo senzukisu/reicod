@@ -71,7 +71,7 @@ impl Language {
             file_name == suffix
                 || lower
                     .strip_suffix(&suffix.to_lowercase())
-                    .is_some_and(|rest| rest.len() > 0 && rest.ends_with('.'))
+                    .is_some_and(|rest| !rest.is_empty() && rest.ends_with('.'))
         })
     }
 }

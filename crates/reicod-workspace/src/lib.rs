@@ -1,6 +1,7 @@
-//! Project model: file tree and a bit of git info. No UI here.
+//! Project model: file tree, pane layout and a bit of git info. No UI here.
 
 pub mod file_tree;
 pub mod git;
+pub mod pane_group;
 
 pub use file_tree::{FileTree, VisibleEntry};
