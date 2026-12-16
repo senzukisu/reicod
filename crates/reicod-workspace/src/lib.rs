@@ -1,6 +1,7 @@
 //! Project model: file tree, pane layout and a bit of git info. No UI here.
 
 pub mod file_tree;
+pub mod fuzzy;
 pub mod git;
 pub mod pane_group;
 

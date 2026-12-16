@@ -130,6 +130,27 @@ fn refresh_node(node: &mut Node) {
     node.children = Some(fresh);
 }
 
+/// Every file under `root` that isn't ignored, relative to it, with `/`
+/// separators. Stops after `limit` files so a huge folder can't hang Ctrl+P.
+pub fn project_files(root: &Path, limit: usize) -> Vec<String> {
+    let walker = WalkBuilder::new(root)
+        .hidden(false)
+        .require_git(false)
+        .filter_entry(|e| e.file_name() != ".git")
+        .build();
+    let mut files: Vec<String> = walker
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+        .filter_map(|e| {
+            let relative = e.path().strip_prefix(root).ok()?;
+            Some(relative.to_string_lossy().replace('\\', "/"))
+        })
+        .take(limit)
+        .collect();
+    files.sort();
+    files
+}
+
 fn read_dir_sorted(dir: &Path) -> Vec<Node> {
     let walker = WalkBuilder::new(dir)
         .max_depth(Some(1))
@@ -180,6 +201,23 @@ fn dunce_canonicalize(path: &Path) -> io::Result<PathBuf> {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn lists_project_files_without_ignored_ones() {
+        let dir = temp_project("files");
+        assert_eq!(
+            project_files(&dir, 100),
+            [
+                ".gitignore",
+                "Cargo.toml",
+                "README.md",
+                "src/main.rs",
+                "src/nested/mod.rs"
+            ]
+        );
+        assert_eq!(project_files(&dir, 2).len(), 2);
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     fn temp_project(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("reicod-tree-{name}-{}", std::process::id()));

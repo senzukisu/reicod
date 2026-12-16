@@ -6,6 +6,7 @@ mod file_tree_panel;
 mod keymap;
 mod languages;
 mod pane;
+mod picker;
 mod settings;
 mod settings_window;
 mod text_input;

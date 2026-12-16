@@ -6,6 +6,7 @@ use std::rc::Rc;
 use crate::editor_view::{self as editor, KEY_CONTEXT as EDITOR};
 use crate::file_tree_panel::{self as tree, KEY_CONTEXT as TREE};
 use crate::pane::{self, KEY_CONTEXT as PANE};
+use crate::picker::{self, KEY_CONTEXT as PICKER};
 use crate::text_input::KEY_CONTEXT as TEXT_INPUT;
 use crate::workspace::{self as ws, KEY_CONTEXT as WORKSPACE};
 use crate::Quit;
@@ -25,6 +26,21 @@ pub fn bind_keys(cx: &mut App) {
             Box::new(ws::ToggleTheme),
             Some(WORKSPACE),
         ),
+        (
+            "secondary-shift-p",
+            Box::new(ws::ToggleCommandPalette),
+            Some(WORKSPACE),
+        ),
+        ("f1", Box::new(ws::ToggleCommandPalette), Some(WORKSPACE)),
+        (
+            "secondary-p",
+            Box::new(ws::ToggleFileFinder),
+            Some(WORKSPACE),
+        ),
+        ("up", Box::new(picker::SelectPrev), Some(PICKER)),
+        ("down", Box::new(picker::SelectNext), Some(PICKER)),
+        ("enter", Box::new(picker::Confirm), Some(PICKER)),
+        ("escape", Box::new(picker::Dismiss), Some(PICKER)),
         ("secondary-w", Box::new(pane::CloseActiveItem), Some(PANE)),
         ("ctrl-tab", Box::new(pane::ActivateNextItem), Some(PANE)),
         (
@@ -173,10 +189,23 @@ pub fn bind_keys(cx: &mut App) {
         ]);
     }
 
-    // text fields reuse the editor's cursor and editing keys
+    // text fields reuse the editor's cursor and editing keys, except the
+    // multi-line ones, which go to whatever holds the field (e.g. a picker)
+    const NOT_IN_TEXT_INPUT: &[&str] = &[
+        "up",
+        "down",
+        "shift-up",
+        "shift-down",
+        "pageup",
+        "pagedown",
+        "enter",
+        "shift-enter",
+        "tab",
+        "secondary-s",
+    ];
     let text_input: Vec<_> = bindings
         .iter()
-        .filter(|(_, _, context)| *context == Some(EDITOR))
+        .filter(|(keys, _, context)| *context == Some(EDITOR) && !NOT_IN_TEXT_INPUT.contains(keys))
         .map(|(keys, action, _)| (*keys, action.boxed_clone(), Some(TEXT_INPUT)))
         .collect();
     bindings.extend(text_input);

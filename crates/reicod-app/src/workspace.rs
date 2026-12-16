@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    actions, div, prelude::*, px, AnyElement, App, Context, Entity, FocusHandle, Focusable,
+    actions, div, prelude::*, px, Action, AnyElement, App, Context, Entity, FocusHandle, Focusable,
     PathPromptOptions, PromptLevel, SharedString, Subscription, Window,
 };
 use reicod_editor::{Buffer, LineEnding};
@@ -11,8 +11,10 @@ use reicod_workspace::pane_group::{Member, PaneGroup, SplitAxis};
 
 use crate::editor_view::{EditorEvent, EditorView};
 use crate::file_tree_panel::{FileTreeEvent, FileTreePanel};
-use crate::pane::{Pane, PaneEvent};
+use crate::pane::{self, Pane, PaneEvent};
+use crate::picker::{Picker, PickerEvent, PickerItem};
 use crate::title_bar::{self, TitleBar};
+use crate::{editor_view as editor, Quit};
 
 actions!(
     workspace,
@@ -23,11 +25,52 @@ actions!(
         ToggleTheme,
         FocusFileTree,
         FocusEditor,
-        RefreshFileTree
+        RefreshFileTree,
+        ToggleCommandPalette,
+        ToggleFileFinder
     ]
 );
 
 pub const KEY_CONTEXT: &str = "Workspace";
+
+/// Ctrl+P stops listing after this many files.
+const MAX_PROJECT_FILES: usize = 50_000;
+
+/// Everything the command palette offers, in the order shown for an empty query.
+fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
+    vec![
+        ("Открыть файл", Box::new(ToggleFileFinder)),
+        ("Открыть папку", Box::new(OpenFolder)),
+        ("Сохранить", Box::new(editor::Save)),
+        ("Закрыть вкладку", Box::new(pane::CloseActiveItem)),
+        ("Следующая вкладка", Box::new(pane::ActivateNextItem)),
+        ("Предыдущая вкладка", Box::new(pane::ActivatePrevItem)),
+        ("Разделить вправо", Box::new(pane::SplitRight)),
+        ("Разделить вниз", Box::new(pane::SplitDown)),
+        ("Отменить", Box::new(editor::Undo)),
+        ("Повторить", Box::new(editor::Redo)),
+        ("Выделить всё", Box::new(editor::SelectAll)),
+        ("Дерево файлов", Box::new(FocusFileTree)),
+        ("Обновить дерево файлов", Box::new(RefreshFileTree)),
+        ("Настройки", Box::new(OpenSettings)),
+        ("Открыть settings.toml", Box::new(OpenSettingsFile)),
+        ("Сменить тему", Box::new(ToggleTheme)),
+        ("Выход", Box::new(Quit)),
+    ]
+}
+
+struct Modal {
+    picker: Entity<Picker>,
+    kind: ModalKind,
+    /// Focus goes back here when the modal closes.
+    restore_focus: Option<FocusHandle>,
+    _subscription: Subscription,
+}
+
+enum ModalKind {
+    Commands(Vec<Box<dyn Action>>),
+    Files { root: PathBuf, files: Vec<String> },
+}
 
 pub struct Workspace {
     focus_handle: FocusHandle,
@@ -39,6 +82,7 @@ pub struct Workspace {
     message: Option<SharedString>,
     _subscriptions: Vec<Subscription>,
     pane_subscriptions: Vec<(Entity<Pane>, Vec<Subscription>)>,
+    modal: Option<Modal>,
 }
 
 impl Workspace {
@@ -85,6 +129,7 @@ impl Workspace {
             message: None,
             _subscriptions: subscriptions,
             pane_subscriptions: Vec::new(),
+            modal: None,
         };
         this.watch_pane(&pane, window, cx);
         this
@@ -422,6 +467,155 @@ impl Workspace {
             .child(right)
     }
 
+    fn show_modal(
+        &mut self,
+        placeholder: &str,
+        items: Vec<PickerItem>,
+        kind: ModalKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let restore_focus = match self.modal.take() {
+            Some(old) => old.restore_focus,
+            None => window.focused(cx),
+        };
+        let picker = cx.new(|cx| Picker::new(placeholder, items, cx));
+        let subscription =
+            cx.subscribe_in(&picker, window, |this, _, event, window, cx| match event {
+                PickerEvent::Confirmed(ix) => this.confirm_modal(*ix, window, cx),
+                PickerEvent::Dismissed => {
+                    this.close_modal(window, cx);
+                }
+            });
+        picker.focus_handle(cx).focus(window, cx);
+        self.modal = Some(Modal {
+            picker,
+            kind,
+            restore_focus,
+            _subscription: subscription,
+        });
+        cx.notify();
+    }
+
+    fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Modal> {
+        let modal = self.modal.take()?;
+        match &modal.restore_focus {
+            Some(focus) => focus.focus(window, cx),
+            None => self.active_pane.read(cx).focus_target(cx).focus(window, cx),
+        }
+        cx.notify();
+        Some(modal)
+    }
+
+    fn confirm_modal(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(modal) = self.close_modal(window, cx) else {
+            return;
+        };
+        match modal.kind {
+            ModalKind::Commands(actions) => {
+                // run it where the focus was before the palette opened
+                let action = actions[ix].boxed_clone();
+                window.defer(cx, move |window, cx| window.dispatch_action(action, cx));
+            }
+            ModalKind::Files { root, files } => self.open_file(root.join(&files[ix]), window, cx),
+        }
+    }
+
+    fn toggle_command_palette(
+        &mut self,
+        _: &ToggleCommandPalette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(
+            self.modal,
+            Some(Modal {
+                kind: ModalKind::Commands(_),
+                ..
+            })
+        ) {
+            self.close_modal(window, cx);
+            return;
+        }
+        let focus = match &self.modal {
+            Some(modal) => modal.restore_focus.clone(),
+            None => window.focused(cx),
+        };
+        let (names, actions): (Vec<_>, Vec<_>) = commands().into_iter().unzip();
+        let items = names
+            .into_iter()
+            .zip(&actions)
+            .map(|(name, action)| PickerItem {
+                label: name.into(),
+                detail: None,
+                hint: focus
+                    .as_ref()
+                    .and_then(|f| {
+                        window.highest_precedence_binding_for_action_in(action.as_ref(), f)
+                    })
+                    .map(|binding| {
+                        let os = cx.platform_info().os;
+                        binding
+                            .keystrokes()
+                            .iter()
+                            .map(|k| k.display(os).to_string())
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                            .into()
+                    }),
+            })
+            .collect();
+        self.show_modal("Команда…", items, ModalKind::Commands(actions), window, cx);
+    }
+
+    fn toggle_file_finder(
+        &mut self,
+        _: &ToggleFileFinder,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(
+            self.modal,
+            Some(Modal {
+                kind: ModalKind::Files { .. },
+                ..
+            })
+        ) {
+            self.close_modal(window, cx);
+            return;
+        }
+        let Some(root) = self.file_tree.read(cx).root_path() else {
+            self.message = Some("Сначала откройте папку (Ctrl+O)".into());
+            cx.notify();
+            return;
+        };
+        let walk_root = root.clone();
+        let files = cx.background_spawn(async move {
+            reicod_workspace::file_tree::project_files(&walk_root, MAX_PROJECT_FILES)
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let files = files.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let items = files
+                    .iter()
+                    .map(|path| PickerItem {
+                        label: path.clone().into(),
+                        detail: None,
+                        hint: None,
+                    })
+                    .collect();
+                this.show_modal(
+                    "Имя файла…",
+                    items,
+                    ModalKind::Files { root, files },
+                    window,
+                    cx,
+                );
+            });
+        })
+        .detach();
+    }
+
     fn render_member(&self, member: &Member<Entity<Pane>>, cx: &App) -> AnyElement {
         let theme = theme(cx);
         match member {
@@ -484,6 +678,9 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::focus_editor))
             .on_action(cx.listener(Self::refresh_file_tree))
             .on_action(cx.listener(Self::close_menu))
+            .on_action(cx.listener(Self::toggle_command_palette))
+            .on_action(cx.listener(Self::toggle_file_finder))
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -509,5 +706,15 @@ impl Render for Workspace {
                     .child(div().flex_1().min_w_0().h_full().flex().child(editor_area)),
             )
             .child(self.render_status_bar(cx))
+            .children(self.modal.as_ref().map(|modal| {
+                div()
+                    .absolute()
+                    .top(px(70.))
+                    .left_0()
+                    .w_full()
+                    .flex()
+                    .justify_center()
+                    .child(modal.picker.clone())
+            }))
     }
 }
