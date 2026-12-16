@@ -1,0 +1,15 @@
+name: 📖 Документация / Docs
+description: Ошибка или пробел в README и docs / A mistake or gap in the README or docs
+labels: [documentation]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Где / Where
+      placeholder: docs/settings.md
+  - type: textarea
+    id: what
+    attributes:
+      label: Что поправить / What to fix
+    validations:
+      required: true
