@@ -56,6 +56,10 @@ right next to the lines.
 - Sign in with GitHub works out of the box: a code on screen, confirmed in the browser.
   The GitHub CLI is no longer needed.
 
+### Fixed
+- The portable zip now has its `data` folder, so settings stay next to the exe. In
+  0.2.2 they went to `%APPDATA%`.
+
 ## [0.2.2] — 2026-12-16
 
 ### Added
