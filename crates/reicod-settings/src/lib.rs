@@ -415,7 +415,20 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 
 /// `%APPDATA%\ReiCod` on Windows, `~/Library/Application Support/ReiCod` on macOS,
 /// `$XDG_CONFIG_HOME/reicod` elsewhere.
+/// Where settings, languages and themes live. A `data` folder next to the
+/// executable wins (the installer creates one, so everything stays in the
+/// install folder); otherwise the usual per-user config folder.
 pub fn config_dir() -> Option<PathBuf> {
+    portable_dir().or_else(user_config_dir)
+}
+
+fn portable_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let data = exe.parent()?.join("data");
+    data.is_dir().then_some(data)
+}
+
+fn user_config_dir() -> Option<PathBuf> {
     let env = |name| {
         std::env::var_os(name)
             .filter(|v| !v.is_empty())
