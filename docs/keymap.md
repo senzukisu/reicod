@@ -31,6 +31,8 @@ listed [below](#presets); everything else stays the same.
 | Keys | Action |
 |---|---|
 | `Ctrl+click`, `F12` on a `[[link]]` | Open the note (a missing one is created) |
+| `[[` | Suggest note names (`↑` `↓`, `Enter` or `Tab` to insert, `Esc` to close) |
+| `Ctrl+Shift+V` | Show / hide the preview |
 | `Ctrl+Alt+N` | New note |
 | `Ctrl+Alt+T` | Notes by tag |
 | `Ctrl+Alt+B` | Show / hide the note panel |

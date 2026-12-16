@@ -68,10 +68,29 @@ actions!(
         MoveLineUp,
         MoveLineDown,
         FollowLink,
+        CompletionNext,
+        CompletionPrev,
+        ConfirmCompletion,
+        CancelCompletion,
     ]
 );
 
 pub const KEY_CONTEXT: &str = "Editor";
+
+/// Names of the notes in the open folder, for `[[` suggestions. The workspace
+/// keeps it current.
+#[derive(Default)]
+pub struct NoteNames(pub std::sync::Arc<Vec<String>>);
+
+impl gpui::Global for NoteNames {}
+
+/// `[[` suggestions under the cursor.
+struct Completion {
+    /// Where the typed name starts (just after `[[`), as a char index.
+    start: usize,
+    items: Vec<String>,
+    selected: usize,
+}
 
 #[derive(Clone)]
 pub enum EditorEvent {
@@ -109,6 +128,7 @@ pub struct EditorView {
     /// Buffer version and gutter setting the hunks were computed for.
     hunks_version: Option<(u64, bool)>,
     _git_base: Option<Task<()>>,
+    completion: Option<Completion>,
 }
 
 /// Files longer than this get no gutter: diffing them on every key isn't free.
@@ -185,6 +205,7 @@ impl EditorView {
             hunks: Vec::new(),
             hunks_version: None,
             _git_base: None,
+            completion: None,
         }
         .with_git_base(cx)
     }
@@ -241,6 +262,105 @@ impl EditorView {
             .into_iter()
             .find(|l| l.range.start <= byte && byte <= l.range.end)
             .map(|l| l.target)
+    }
+
+    /// Opens, updates or closes the `[[` suggestions after an edit.
+    fn refresh_completion(&mut self, cx: &App) {
+        self.completion = None;
+        if !self.is_note() {
+            return;
+        }
+        let Some(names) = cx.try_global::<NoteNames>() else {
+            return;
+        };
+        let buffer = self.state.buffer();
+        let cursor = self.state.cursor();
+        let line_start = buffer.line_to_char(buffer.char_to_line(cursor));
+        let before = buffer.slice_to_string(line_start..cursor);
+        let Some((offset, query)) = reicod_notes::complete::link_query(&before) else {
+            return;
+        };
+        let own = self
+            .path()
+            .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()));
+        let items: Vec<String> = reicod_notes::complete::rank(
+            query,
+            names
+                .0
+                .iter()
+                .map(String::as_str)
+                .filter(|n| Some(*n) != own.as_deref()),
+            8,
+        )
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        if items.is_empty() {
+            return;
+        }
+        self.completion = Some(Completion {
+            start: line_start + before[..offset].chars().count(),
+            items,
+            selected: 0,
+        });
+    }
+
+    fn completion_next(&mut self, _: &CompletionNext, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(c) = &mut self.completion {
+            c.selected = (c.selected + 1) % c.items.len();
+            cx.notify();
+        }
+    }
+
+    fn completion_prev(&mut self, _: &CompletionPrev, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(c) = &mut self.completion {
+            c.selected = (c.selected + c.items.len() - 1) % c.items.len();
+            cx.notify();
+        }
+    }
+
+    fn cancel_completion(&mut self, _: &CancelCompletion, _: &mut Window, cx: &mut Context<Self>) {
+        self.completion = None;
+        cx.notify();
+    }
+
+    fn confirm_completion(
+        &mut self,
+        _: &ConfirmCompletion,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let selected = self.completion.as_ref().map_or(0, |c| c.selected);
+        self.complete_with(selected, window, cx);
+    }
+
+    /// Puts the suggestion in place of the typed name and closes the link.
+    fn complete_with(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(completion) = self.completion.take() else {
+            return;
+        };
+        let Some(name) = completion.items.get(ix) else {
+            return;
+        };
+        let cursor = self.state.cursor();
+        let buffer = self.state.buffer();
+        let closed = buffer.slice_to_string(cursor..(cursor + 2).min(buffer.len_chars())) == "]]";
+        let text = if closed {
+            name.clone()
+        } else {
+            format!("{name}]]")
+        };
+        let start = completion.start;
+        self.update_state(window, cx, |s| {
+            s.set_cursor(start, false);
+            s.set_cursor(cursor, true);
+            s.replace_text_in_range(None, &text);
+            if closed {
+                let at = s.cursor() + 2;
+                s.set_cursor(at, false);
+            }
+        });
+        self.completion = None;
     }
 
     fn follow_link(&mut self, _: &FollowLink, _: &mut Window, cx: &mut Context<Self>) {
@@ -488,7 +608,13 @@ impl EditorView {
         f: impl FnOnce(&mut EditorState),
     ) {
         let version_before = self.state.buffer().version();
+        let cursor_before = self.state.cursor();
         f(&mut self.state);
+        if version_before != self.state.buffer().version() {
+            self.refresh_completion(cx);
+        } else if cursor_before != self.state.cursor() {
+            self.completion = None;
+        }
         self.autoscroll = true;
         self.cursor_on = true;
         self.last_input = Instant::now();
@@ -866,7 +992,16 @@ impl Render for EditorView {
         let theme = theme(cx);
         let editor = gpui::div()
             .id("editor")
-            .key_context(KEY_CONTEXT)
+            .key_context(if self.completion.is_some() {
+                const BOTH: &str = "Editor completing";
+                BOTH
+            } else {
+                KEY_CONTEXT
+            })
+            .on_action(cx.listener(Self::completion_next))
+            .on_action(cx.listener(Self::completion_prev))
+            .on_action(cx.listener(Self::confirm_completion))
+            .on_action(cx.listener(Self::cancel_completion))
             .track_focus(&self.focus_handle)
             .flex_1()
             .min_h_0()
@@ -920,8 +1055,10 @@ impl Render for EditorView {
             .child(EditorElement {
                 editor: cx.entity(),
             });
+        let popup = self.render_completion(cx);
         // find actions sit here so Ctrl+F/H work from the find bar too
         gpui::div()
+            .children(popup)
             .on_action(cx.listener(Self::find))
             .on_action(cx.listener(Self::find_and_replace))
             .on_action(cx.listener(Self::follow_link))
@@ -930,6 +1067,59 @@ impl Render for EditorView {
             .flex_col()
             .children(self.find_bar.clone())
             .child(editor)
+    }
+}
+
+impl EditorView {
+    /// The `[[` suggestions, just under where the name starts.
+    fn render_completion(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let completion = self.completion.as_ref()?;
+        let at = self.bounds_for_index(completion.start)?;
+        let theme = theme(cx);
+        let mut list = gpui::div()
+            .min_w(px(220.))
+            .max_w(px(420.))
+            .py_1()
+            .rounded_md()
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.panel_background)
+            .shadow_md()
+            .text_sm()
+            .flex()
+            .flex_col();
+        for (ix, name) in completion.items.iter().enumerate() {
+            let selected = ix == completion.selected;
+            list = list.child(
+                gpui::div()
+                    .id(ElementId::NamedInteger("note-suggestion".into(), ix as u64))
+                    .px_3()
+                    .py_0p5()
+                    .flex()
+                    .gap_2()
+                    .when(selected, |el| el.bg(theme.element_selected))
+                    .hover(|el| el.bg(theme.element_hover))
+                    .child(gpui::div().text_color(theme.text_muted).child("↗"))
+                    .child(gpui::div().text_color(theme.text).child(name.clone()))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.complete_with(ix, window, cx);
+                        }),
+                    ),
+            );
+        }
+        Some(
+            gpui::deferred(
+                gpui::anchored()
+                    .position(point(at.left() - px(12.), at.bottom() + px(2.)))
+                    .snap_to_window()
+                    .child(crate::anim::appear(list, "note-suggestions")),
+            )
+            .with_priority(1)
+            .into_any_element(),
+        )
     }
 }
 

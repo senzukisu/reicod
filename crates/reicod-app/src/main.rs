@@ -11,6 +11,7 @@ mod git_picker;
 mod i18n;
 mod keymap;
 mod languages;
+mod markdown_preview;
 mod notes_panel;
 mod pane;
 mod picker;

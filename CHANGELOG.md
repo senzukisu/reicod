@@ -12,6 +12,11 @@ is one version: 0.3, 0.4 and so on. 0.2.2 is the last patch-style version.
   creates it. `[[Note#Heading|label]]` and `![[embeds]]` are understood.
 - **The note panel** on the right: what links to this note, what it links to (missing
   notes marked), and its `#tags`. Tags inside code don't count; front matter `tags:` do.
+- **Preview** (Ctrl+Shift+V) next to the note, updated as you type: headings, lists and
+  tasks, quotes, code, tables. Links and tags in it are clickable; a click on a block puts
+  the cursor on its line.
+- Typing `[[` suggests note names.
+- "View your profile on the website" in the account menu.
 - New note (Ctrl+Alt+N) and notes by tag (Ctrl+Alt+T), nested tags like `#work/rust`.
 - **Git gutter:** a green bar for new lines, blue for changed, a red notch where lines
   were deleted, compared with the last commit.

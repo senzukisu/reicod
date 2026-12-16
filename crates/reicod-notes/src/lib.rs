@@ -2,6 +2,8 @@
 //! `#tags`. `parse` reads one note, `Vault` indexes a folder of them.
 //! No UI here, so it is all plain functions with tests.
 
+pub mod complete;
+pub mod markdown;
 mod parse;
 mod vault;
 

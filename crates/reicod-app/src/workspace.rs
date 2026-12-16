@@ -45,8 +45,10 @@ actions!(
         OpenExtensions,
         SignIn,
         SignOut,
+        OpenWebProfile,
         CheckForUpdates,
         ToggleNotesPanel,
+        TogglePreview,
         NewNote,
         SearchTags
     ]
@@ -102,6 +104,10 @@ pub fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
             Box::new(OpenSettingsFile),
         ),
         (t("Новая заметка", "New note"), Box::new(NewNote)),
+        (
+            t("Предпросмотр заметки", "Note preview"),
+            Box::new(TogglePreview),
+        ),
         (t("Заметки по тегу", "Notes by tag"), Box::new(SearchTags)),
         (
             t("Панель заметки", "Note panel"),
@@ -170,12 +176,16 @@ pub struct Workspace {
     vault: Option<Vault>,
     notes_open: bool,
     _vault_scan: Option<Task<()>>,
+    preview: Entity<crate::markdown_preview::MarkdownPreview>,
+    preview_open: bool,
 }
 
 impl Workspace {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let title_bar = cx.new(TitleBar::new);
         let file_tree = cx.new(FileTreePanel::new);
+        let me = cx.weak_entity();
+        let preview = cx.new(|_| crate::markdown_preview::MarkdownPreview::new(me));
 
         let subscriptions = vec![
             cx.subscribe_in(
@@ -243,6 +253,8 @@ impl Workspace {
             vault: None,
             notes_open: true,
             _vault_scan: None,
+            preview,
+            preview_open: false,
         };
         this.watch_pane(&pane, window, cx);
         this
@@ -458,9 +470,23 @@ impl Workspace {
             let vault = scan.await;
             let _ = this.update(cx, |this, cx| {
                 this.vault = Some(vault);
+                this.publish_note_names(cx);
                 cx.notify();
             });
         }));
+    }
+
+    /// Hands the note names to editors for `[[` suggestions.
+    fn publish_note_names(&self, cx: &mut Context<Self>) {
+        let mut names: Vec<String> = self
+            .vault
+            .iter()
+            .flat_map(|v| v.paths())
+            .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+            .collect();
+        names.sort_unstable_by_key(|n| n.to_lowercase());
+        names.dedup();
+        cx.set_global(crate::editor_view::NoteNames(std::sync::Arc::new(names)));
     }
 
     /// Opens a file and puts the cursor on a 0-based line.
@@ -512,12 +538,27 @@ impl Workspace {
                     if let Some(vault) = &mut self.vault {
                         vault.update(path.clone(), &text);
                     }
+                    self.publish_note_names(cx);
                     self.file_tree.update(cx, |tree, cx| tree.refresh(cx));
                 }
                 path
             }
         };
         self.open_file(path, window, cx);
+    }
+
+    /// Whether `[[name]]` from `from` points at a note that exists.
+    pub fn resolve_note(&self, name: &str, from: &Path) -> bool {
+        match &self.vault {
+            Some(vault) => vault.resolve(name, from).is_some(),
+            // not indexed yet: don't paint everything as missing
+            None => true,
+        }
+    }
+
+    fn toggle_preview(&mut self, _: &TogglePreview, _: &mut Window, cx: &mut Context<Self>) {
+        self.preview_open = !self.preview_open;
+        cx.notify();
     }
 
     fn toggle_notes_panel(&mut self, _: &ToggleNotesPanel, _: &mut Window, cx: &mut Context<Self>) {
@@ -561,6 +602,7 @@ impl Workspace {
         if let Some(vault) = &mut self.vault {
             vault.update(path.clone(), &text);
         }
+        self.publish_note_names(cx);
         self.file_tree.update(cx, |tree, cx| tree.refresh(cx));
         let lines = text.lines().count();
         self.open_file_at(path, lines, window, cx);
@@ -1005,6 +1047,11 @@ impl Workspace {
         crate::account::account(cx).update(cx, |account, cx| account.sign_in(cx));
     }
 
+    /// The site signs in with GitHub on its own and shows whoever is signed in there.
+    fn open_web_profile(&mut self, _: &OpenWebProfile, _: &mut Window, cx: &mut Context<Self>) {
+        cx.open_url("https://senzukisu.github.io/reicod/profile.html");
+    }
+
     fn sign_out(&mut self, _: &SignOut, _: &mut Window, cx: &mut Context<Self>) {
         crate::account::account(cx).update(cx, |account, cx| account.sign_out(cx));
     }
@@ -1212,6 +1259,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::switch_branch))
             .on_action(cx.listener(Self::switch_worktree))
             .on_action(cx.listener(Self::toggle_notes_panel))
+            .on_action(cx.listener(Self::toggle_preview))
+            .on_action(cx.listener(Self::open_web_profile))
             .on_action(cx.listener(Self::new_note))
             .on_action(cx.listener(Self::search_tags))
             .relative()
@@ -1250,6 +1299,7 @@ impl Render for Workspace {
                                     .min_h_0()
                                     .flex()
                                     .child(div().flex_1().min_w_0().flex().child(editor_area))
+                                    .children(self.render_preview(cx))
                                     .children(self.render_notes_panel(cx)),
                             )
                             .when(self.terminal_open, |el| {
@@ -1292,6 +1342,33 @@ impl Render for Workspace {
 }
 
 impl Workspace {
+    /// The rendered note, as wide as the editor.
+    fn render_preview(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.preview_open {
+            return None;
+        }
+        let editor = self.active_editor(cx)?;
+        if !editor
+            .read(cx)
+            .path()
+            .is_some_and(|p| reicod_notes::is_note(&p))
+        {
+            return None;
+        }
+        self.preview
+            .update(cx, |preview, cx| preview.set_editor(&editor, cx));
+        Some(
+            div()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .border_l_1()
+                .border_color(theme(cx).border)
+                .child(self.preview.clone())
+                .into_any_element(),
+        )
+    }
+
     /// Next to a note: its backlinks, links and tags.
     fn render_notes_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.notes_open {

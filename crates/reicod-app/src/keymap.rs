@@ -174,6 +174,7 @@ fn bind_keys(preset: Preset, cx: &mut App) {
             Box::new(ws::ToggleNotesPanel),
             Some(WORKSPACE),
         ),
+        ("ctrl-shift-v", Box::new(ws::TogglePreview), Some(EDITOR)),
         ("ctrl-alt-t", Box::new(ws::SearchTags), Some(WORKSPACE)),
         ("ctrl-shift-`", Box::new(ws::NewTerminal), Some(WORKSPACE)),
         ("up", Box::new(picker::SelectPrev), Some(PICKER)),
@@ -373,6 +374,27 @@ fn bind_keys(preset: Preset, cx: &mut App) {
     bindings.extend(text_input);
     // after the text-field copy: line commands mean nothing in a one-line field
     bindings.extend(preset.bindings());
+    // last, so they win over the editor's own keys while suggestions are open
+    const COMPLETING: &str = "Editor && completing";
+    bindings.extend([
+        (
+            "down",
+            Box::new(editor::CompletionNext) as Box<dyn Action>,
+            Some(COMPLETING),
+        ),
+        ("up", Box::new(editor::CompletionPrev), Some(COMPLETING)),
+        (
+            "enter",
+            Box::new(editor::ConfirmCompletion),
+            Some(COMPLETING),
+        ),
+        ("tab", Box::new(editor::ConfirmCompletion), Some(COMPLETING)),
+        (
+            "escape",
+            Box::new(editor::CancelCompletion),
+            Some(COMPLETING),
+        ),
+    ]);
 
     let loaded: Vec<KeyBinding> = bindings
         .into_iter()
