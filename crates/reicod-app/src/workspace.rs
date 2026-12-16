@@ -706,6 +706,24 @@ impl Workspace {
     }
 
     /// The OS window title (taskbar, Alt+Tab): "file ● — project — ReiCod".
+    /// What Discord Rich Presence may show.
+    fn discord_info(&self, cx: &App) -> crate::discord::Info {
+        let mut info = crate::discord::Info {
+            root: self.file_tree.read(cx).root_path(),
+            ..Default::default()
+        };
+        if let Some(editor) = self.active_editor(cx) {
+            let editor = editor.read(cx);
+            let (line, column) = editor.state().cursor_point();
+            info.file = editor.path();
+            info.language = editor.language_name().map(str::to_owned);
+            info.line = line + 1;
+            info.column = column + 1;
+            info.lines = editor.state().buffer().len_lines();
+        }
+        info
+    }
+
     fn update_window_title(&self, window: &mut Window, cx: &App) {
         let mut parts = Vec::new();
         if let Some(editor) = self.active_editor(cx) {
@@ -1336,6 +1354,7 @@ impl Focusable for Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::discord::update(self.discord_info(cx), cx);
         let theme = theme(cx).clone();
         let editor_area = self.render_member(self.panes.root(), cx);
 

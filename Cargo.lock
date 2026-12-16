@@ -4094,6 +4094,7 @@ dependencies = [
  "gpui_platform",
  "log",
  "reicod-dap",
+ "reicod-discord",
  "reicod-editor",
  "reicod-explorer",
  "reicod-github",
@@ -4118,6 +4119,14 @@ dependencies = [
  "serde",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "reicod-discord"
+version = "0.2.2"
+dependencies = [
+ "log",
+ "serde_json",
 ]
 
 [[package]]

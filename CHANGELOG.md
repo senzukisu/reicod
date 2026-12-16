@@ -20,6 +20,11 @@ is one version: 0.3, 0.4 and so on. 0.2.2 is the last patch-style version.
 - New note (Ctrl+Alt+N) and notes by tag (Ctrl+Alt+T), nested tags like `#work/rust`.
 - **Git gutter:** a green bar for new lines, blue for changed, a red notch where lines
   were deleted, compared with the last commit.
+- **Discord status**, every line of it a template with variables like `{file}`,
+  `{project}` and `{branch}`; images, buttons and the timer are yours to set too. A
+  preview and a Reset button in Settings → Discord; it can be turned off.
+- Status bar buttons like Zed's: file tree (now hideable), find a file, all commands,
+  preview, note panel, terminal.
 - **Inline blame:** at the end of the cursor line, who changed it, when, and the commit
   message. It follows unsaved edits too.
 - **"Open with ReiCod" in the Explorer menu** for folders, the empty space in a folder,

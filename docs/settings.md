@@ -71,6 +71,12 @@ worktree_button = true
 gutter = true               # marks next to lines changed since the last commit
 inline_blame = true         # who changed the cursor line and when, at its end
 
+[discord]
+enabled = true
+details = "Editing {file}"
+state = "In {project}[ · {branch}]"
+elapsed = "app"             # app | file | off
+
 [languages.Python]
 tab_size = 4
 path_suffixes = ["pyx"]     # on top of the built-in ones
@@ -107,6 +113,29 @@ endpoint = "http://localhost:11434"
 
 API keys never go into the file. Instead you name an environment variable, and the
 settings window shows whether it's set.
+
+## Discord status
+
+While Discord runs on the same computer, your profile shows what you're doing in ReiCod.
+Every line of it is a template you can change in Settings → Discord or under `[discord]`:
+
+| Key | What it is |
+|---|---|
+| `details`, `state` | The two lines while a file is open |
+| `idle_details`, `idle_state` | The two lines with no file open |
+| `large_image`, `small_image` | An https link, or an image key of your Discord app |
+| `large_text`, `small_text` | Their tooltips |
+| `button1_label`, `button1_url`, `button2_…` | Up to two buttons |
+| `elapsed` | The timer: since ReiCod started (`app`), since the file opened (`file`), or `off` |
+| `client_id` | Your own Discord application, for your own title and images |
+
+Variables: `{file}` `{path}` `{extension}` `{language}` `{project}` `{branch}` `{line}`
+`{column}` `{lines}` `{app}` `{version}`. A part in square brackets disappears when a
+variable inside it is empty, so `In {project}[ · {branch}]` reads `In notes` outside git.
+`{{`, `}}`, `[[` and `]]` stand for the characters themselves.
+
+Leave a key out to get the default; **Reset** on the Discord page removes them all. Set
+`enabled = false` to show nothing.
 
 ## Signing in to GitHub
 

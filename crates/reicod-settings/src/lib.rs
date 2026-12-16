@@ -23,6 +23,46 @@ pub struct Settings {
     pub files: FilesSettings,
     pub layout: LayoutSettings,
     pub git: GitSettings,
+    pub discord: DiscordSettings,
+}
+
+/// `[discord]`: Rich Presence. Text left out falls back to the defaults the
+/// app picks for the interface language, so "reset" is just removing keys.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiscordSettings {
+    pub enabled: Option<bool>,
+    /// Your own Discord application, for your own images.
+    pub client_id: Option<String>,
+    /// First line, while a file is open.
+    pub details: Option<String>,
+    /// Second line, while a file is open.
+    pub state: Option<String>,
+    /// Lines with no file open.
+    pub idle_details: Option<String>,
+    pub idle_state: Option<String>,
+    /// An image key of the Discord app, or an https URL.
+    pub large_image: Option<String>,
+    pub large_text: Option<String>,
+    pub small_image: Option<String>,
+    pub small_text: Option<String>,
+    pub elapsed: Option<Elapsed>,
+    pub button1_label: Option<String>,
+    pub button1_url: Option<String>,
+    pub button2_label: Option<String>,
+    pub button2_url: Option<String>,
+}
+
+/// What the "elapsed" timer counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Elapsed {
+    /// Since ReiCod started.
+    #[default]
+    App,
+    /// Since the current file was opened.
+    File,
+    Off,
 }
 
 /// `[general]`: saving and updates.
@@ -372,6 +412,7 @@ impl Default for Settings {
             files: FilesSettings::default(),
             layout: LayoutSettings::default(),
             git: GitSettings::default(),
+            discord: DiscordSettings::default(),
         }
     }
 }
@@ -622,6 +663,15 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 # gutter = true             # полоски у изменённых строк
 # inline_blame = true       # кто и когда менял строку с курсором
 
+# Статус в Discord. Переменные: {file} {path} {extension} {language} {project}
+# {branch} {line} {column} {lines} {app} {version}; [ … ] пропадает, если
+# переменная внутри пустая.
+[discord]
+# enabled = true
+# details = "Редактирует {file}"
+# state = "Проект {project}[ · {branch}]"
+# elapsed = "app"           # app | file | off
+
 # Свои настройки для языка:
 # [languages.Rust]
 # tab_size = 4
@@ -773,6 +823,13 @@ mod tests {
         assert!(!settings.layout.status_bar && settings.layout.language);
         assert!(!settings.git.branch_button && settings.git.worktree_button);
         assert!(!settings.files.show_ignored);
+        let discord =
+            Settings::parse("[discord]\nenabled = false\ndetails = \"{file}\"\nelapsed = \"off\"")
+                .unwrap();
+        assert_eq!(discord.discord.enabled, Some(false));
+        assert_eq!(discord.discord.details.as_deref(), Some("{file}"));
+        assert_eq!(discord.discord.elapsed, Some(Elapsed::Off));
+        assert_eq!(discord.discord.state, None);
     }
 
     #[test]

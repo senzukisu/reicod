@@ -67,6 +67,12 @@ worktree_button = true
 gutter = true               # полоски у строк, изменённых с последнего коммита
 inline_blame = true         # кто и когда менял строку с курсором, в её конце
 
+[discord]
+enabled = true
+details = "Редактирует {file}"
+state = "Проект {project}[ · {branch}]"
+elapsed = "app"             # app | file | off
+
 [languages.Python]
 tab_size = 4
 path_suffixes = ["pyx"]     # в дополнение к встроенным
@@ -108,6 +114,29 @@ command = "claude-code-acp"
 
 Ключи API в файл не пишутся: указывается имя переменной окружения. Окно настроек
 показывает, задана ли она.
+
+## Статус в Discord
+
+Пока Discord запущен на этом же компьютере, в профиле видно, чем вы заняты в ReiCod.
+Каждая строка — шаблон, его можно поменять в Настройки → Discord или в `[discord]`:
+
+| Ключ | Что это |
+|---|---|
+| `details`, `state` | Две строки, пока открыт файл |
+| `idle_details`, `idle_state` | Две строки, когда файл не открыт |
+| `large_image`, `small_image` | Ссылка https или ключ картинки вашего приложения Discord |
+| `large_text`, `small_text` | Подсказки к ним |
+| `button1_label`, `button1_url`, `button2_…` | До двух кнопок |
+| `elapsed` | Таймер: с запуска ReiCod (`app`), с открытия файла (`file`) или `off` |
+| `client_id` | Своё приложение Discord — со своим заголовком и картинками |
+
+Переменные: `{file}` `{path}` `{extension}` `{language}` `{project}` `{branch}` `{line}`
+`{column}` `{lines}` `{app}` `{version}`. Часть в квадратных скобках пропадает, если
+переменная внутри пустая: `Проект {project}[ · {branch}]` без git — просто `Проект notes`.
+`{{`, `}}`, `[[` и `]]` — сами эти символы.
+
+Уберите ключ — будет значение по умолчанию; **Сбросить** на странице Discord убирает
+все сразу. `enabled = false` — ничего не показывать.
 
 ## Вход через GitHub
 

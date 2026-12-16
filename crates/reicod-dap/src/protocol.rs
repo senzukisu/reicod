@@ -22,7 +22,7 @@ impl Decoder {
 
     /// The next complete message, if one has arrived. A message that isn't
     /// JSON is an error, and is skipped.
-    pub fn next(&mut self) -> Option<Result<Value, String>> {
+    pub fn next_message(&mut self) -> Option<Result<Value, String>> {
         let header_end = find(&self.buffer, b"\r\n\r\n")?;
         let header = String::from_utf8_lossy(&self.buffer[..header_end]).into_owned();
         let length = header.lines().find_map(|line| {
@@ -67,7 +67,7 @@ mod tests {
         // a byte at a time, the worst case for a stream
         for byte in bytes {
             decoder.push(&[byte]);
-            while let Some(message) = decoder.next() {
+            while let Some(message) = decoder.next_message() {
                 got.push(message.unwrap());
             }
         }
@@ -79,8 +79,11 @@ mod tests {
         let mut decoder = Decoder::default();
         decoder.push(b"Hello: x\r\n\r\n");
         decoder.push(&encode(&json!({"ok": true})));
-        assert!(decoder.next().unwrap().is_err());
-        assert_eq!(decoder.next().unwrap().unwrap(), json!({"ok": true}));
-        assert!(decoder.next().is_none());
+        assert!(decoder.next_message().unwrap().is_err());
+        assert_eq!(
+            decoder.next_message().unwrap().unwrap(),
+            json!({"ok": true})
+        );
+        assert!(decoder.next_message().is_none());
     }
 }

@@ -4,6 +4,7 @@
 mod account;
 mod anim;
 mod assets;
+mod discord;
 mod editor_view;
 mod file_tree_panel;
 mod find_bar;
@@ -62,6 +63,7 @@ fn main() {
             settings::init(cx);
             account::init(cx);
             updater::init(cx);
+            discord::init(cx);
             cx.on_action(|_: &Quit, cx| cx.quit());
 
             let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);

@@ -33,8 +33,8 @@ pub const KEYMAP_PAGE: usize = 2;
 const LANGUAGES_PAGE: usize = 4;
 pub const EXTENSIONS_PAGE: usize = 9;
 /// Index of the About page.
-pub const ABOUT_PAGE: usize = 11;
-const PAGE_COUNT: usize = 12;
+pub const ABOUT_PAGE: usize = 12;
+const PAGE_COUNT: usize = 13;
 
 pub fn open(workspace: WindowHandle<Workspace>, cx: &mut App) {
     open_page(workspace, None, cx);
@@ -155,6 +155,8 @@ pub struct SettingsWindow {
     fonts_scroll: UniformListScrollHandle,
     /// Explorer menu as it is in the registry, read once when the window opens.
     explorer: reicod_explorer::Targets,
+    /// One text field per `[discord]` template.
+    discord: Vec<(&'static str, Entity<TextInput>)>,
     content_scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -172,6 +174,43 @@ impl SettingsWindow {
             cx.notify();
         });
         search.focus_handle(cx).focus(window, cx);
+
+        let mut subscriptions = vec![subscription];
+        let current = settings::get(cx).discord.clone();
+        let discord: Vec<_> = crate::discord::FIELDS
+            .iter()
+            .map(|&name| {
+                let default = crate::discord::default_text(name);
+                let placeholder = if default.is_empty() {
+                    t("пусто", "empty")
+                } else {
+                    default
+                };
+                let input = cx.new(|cx| {
+                    let mut input = TextInput::new(placeholder, cx);
+                    // only what the user set; the default shows as the placeholder
+                    let set = crate::discord::field(&current, name);
+                    if set != default {
+                        input.set_text(&set, cx);
+                    }
+                    input
+                });
+                subscriptions.push(cx.subscribe(
+                    &input,
+                    move |_, input, _: &TextInputEvent, cx| {
+                        let text = input.read(cx).text();
+                        settings::update(cx, |f| {
+                            if text.is_empty() {
+                                f.remove(&["discord", name]);
+                            } else {
+                                f.set(&["discord", name], text.as_str());
+                            }
+                        });
+                    },
+                ));
+                (name, input)
+            })
+            .collect();
 
         let mut fonts: Vec<SharedString> = cx
             .text_system()
@@ -198,11 +237,13 @@ impl SettingsWindow {
             fonts,
             fonts_scroll: UniformListScrollHandle::new(),
             explorer: reicod_explorer::current(),
+            discord,
             content_scroll: ScrollHandle::new(),
-            _subscriptions: vec![
-                subscription,
-                cx.observe(&crate::updater::updater(cx), |_, _, cx| cx.notify()),
-            ],
+            _subscriptions: {
+                subscriptions
+                    .push(cx.observe(&crate::updater::updater(cx), |_, _, cx| cx.notify()));
+                subscriptions
+            },
         }
     }
 
@@ -245,6 +286,7 @@ impl SettingsWindow {
             self.git_page(s, cx),
             self.extensions_page(cx),
             self.ai_page(s, cx),
+            self.discord_page(s, cx),
             self.about_page(cx),
         ]
     }
@@ -1065,6 +1107,247 @@ impl SettingsWindow {
                             "Languages, themes and commands in WASM, installed from this window. Version 0.8.",
                         )),
                     ],
+                },
+            ],
+        }
+    }
+
+    fn discord_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
+        let theme = theme(cx).clone();
+        let d = &s.discord;
+        let input = |name: &str| -> AnyElement {
+            let input = self
+                .discord
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, input)| input.clone())
+                .expect("a field for every name");
+            div()
+                .w(px(320.))
+                .h(px(30.))
+                .px_2()
+                .flex()
+                .items_center()
+                .rounded_md()
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.background)
+                .child(input)
+                .into_any_element()
+        };
+        let row = |name: &'static str, title: &'static str, description: &'static str| {
+            Row::new(title, input(name)).description(description)
+        };
+
+        // how it will look on the profile
+        let (details, line2, large_text) = crate::discord::preview(cx);
+        let on = crate::discord::enabled(d);
+        let hero = div()
+            .p_4()
+            .rounded_lg()
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.panel_background)
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.text_muted)
+                    .child(t("Так это увидят в Discord", "What people see in Discord")),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap_3()
+                    .items_center()
+                    .child(
+                        gpui::img(crate::discord::field(d, "large_image"))
+                            .size(px(64.))
+                            .rounded_lg()
+                            .flex_none(),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .text_sm()
+                            .child(
+                                div()
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .child("ReiCod"),
+                            )
+                            .when(!details.is_empty(), |el| el.child(details))
+                            .when(!line2.is_empty(), |el| {
+                                el.child(div().text_color(theme.text_muted).child(line2))
+                            })
+                            .child(div().text_xs().text_color(theme.text_muted).child(
+                                if d.elapsed == Some(reicod_settings::Elapsed::Off) {
+                                    large_text
+                                } else {
+                                    format!("00:42 {}", t("прошло", "elapsed"))
+                                },
+                            )),
+                    ),
+            )
+            .when(!on, |el| {
+                el.opacity(0.5).child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .child(t("Выключено", "Turned off")),
+                )
+            })
+            .into_any_element();
+
+        let needs_id = crate::discord::client_id(d).is_empty();
+        let mut general = vec![Row::new(
+            t("Показывать в Discord", "Show in Discord"),
+            toggle("discord-enabled".into(), on, path(&["discord", "enabled"]), cx),
+        )
+        .description(if needs_id {
+            t(
+                "Укажите Application ID своего приложения Discord ниже — без него Discord не примет статус.",
+                "Enter the Application ID of your Discord app below; Discord won't take a status without one.",
+            )
+        } else {
+            t(
+                "Discord должен быть запущен на этом компьютере. Обновляется не чаще раза в 4 секунды.",
+                "Discord must be running on this computer. Updates at most every 4 seconds.",
+            )
+        })];
+        let elapsed = match d.elapsed.unwrap_or_default() {
+            reicod_settings::Elapsed::App => "app",
+            reicod_settings::Elapsed::File => "file",
+            reicod_settings::Elapsed::Off => "off",
+        };
+        general.push(
+            Row::new(
+                t("Таймер", "Timer"),
+                self.dropdown(
+                    "discord-elapsed",
+                    elapsed,
+                    vec![
+                        (
+                            "app".into(),
+                            t("С запуска ReiCod", "Since ReiCod started").into(),
+                        ),
+                        (
+                            "file".into(),
+                            t("С открытия файла", "Since the file opened").into(),
+                        ),
+                        ("off".into(), t("Не показывать", "Hidden").into()),
+                    ],
+                    cx,
+                    |value, cx| {
+                        settings::update(cx, |f| f.set(&["discord", "elapsed"], value.as_ref()))
+                    },
+                ),
+            )
+            .description(t(
+                "«00:42 прошло» под статусом.",
+                "\"00:42 elapsed\" under the status.",
+            )),
+        );
+
+        let mut variables = Vec::new();
+        for (name, ru, en) in reicod_discord::VARIABLES {
+            let token = format!("{{{name}}}");
+            let copy = token.clone();
+            variables.push(
+                Row::new(
+                    token,
+                    button(
+                        format!("discord-var-{name}"),
+                        t("Копировать", "Copy"),
+                        &theme,
+                    )
+                    .on_click(move |_, _, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()))
+                    }),
+                )
+                .description(t(ru, en)),
+            );
+        }
+        variables.push(
+            Row::new("[ … ]", div()).description(t(
+                "Часть в скобках пропадает, если переменная внутри пустая: «Проект {project}[ · {branch}]» без git — просто «Проект reicod».",
+                "A bracketed part disappears when a variable inside is empty: \"In {project}[ · {branch}]\" outside git is just \"In reicod\".",
+            )),
+        );
+
+        let inputs: Vec<Entity<TextInput>> = self.discord.iter().map(|(_, i)| i.clone()).collect();
+        let reset =
+            button("discord-reset", t("Сбросить", "Reset"), &theme).on_click(move |_, _, cx| {
+                settings::update(cx, |f| {
+                    for name in crate::discord::FIELDS {
+                        f.remove(&["discord", name]);
+                    }
+                    f.remove(&["discord", "elapsed"]);
+                });
+                for input in &inputs {
+                    input.update(cx, |input, cx| input.clear(cx));
+                }
+            });
+
+        Page {
+            hero: Some(hero),
+            title: "Discord",
+            sections: vec![
+                Section {
+                    title: t("Статус", "Status").into(),
+                    rows: general,
+                },
+                Section {
+                    title: t("Текст", "Text").into(),
+                    rows: vec![
+                        row("details", t("Первая строка", "First line"), t("Пока открыт файл.", "While a file is open.")),
+                        row("state", t("Вторая строка", "Second line"), t("Пока открыт файл.", "While a file is open.")),
+                        row("idle_details", t("Первая строка без файла", "First line, no file"), t("Когда ни один файл не открыт.", "When no file is open.")),
+                        row("idle_state", t("Вторая строка без файла", "Second line, no file"), t("Когда ни один файл не открыт.", "When no file is open.")),
+                    ],
+                },
+                Section {
+                    title: t("Картинки", "Images").into(),
+                    rows: vec![
+                        row("large_image", t("Большая картинка", "Large image"), t("Ссылка https или ключ картинки вашего приложения Discord.", "An https link, or an image key of your Discord app.")),
+                        row("large_text", t("Подсказка большой картинки", "Large image tooltip"), t("Видна при наведении.", "Shown on hover.")),
+                        row("small_image", t("Маленькая картинка", "Small image"), t("В углу большой. Можно оставить пустой.", "In the corner of the large one. Can stay empty.")),
+                        row("small_text", t("Подсказка маленькой картинки", "Small image tooltip"), t("Например, {language}.", "For example, {language}.")),
+                    ],
+                },
+                Section {
+                    title: t("Кнопки", "Buttons").into(),
+                    rows: vec![
+                        row("button1_label", t("Кнопка 1", "Button 1"), t("Текст, до 32 символов. Свои кнопки вы сами не видите — только другие.", "Up to 32 characters. Others see your buttons; you don't.")),
+                        row("button1_url", t("Ссылка кнопки 1", "Button 1 link"), "https://…"),
+                        row("button2_label", t("Кнопка 2", "Button 2"), t("Пустая — без второй кнопки.", "Leave empty for no second button.")),
+                        row("button2_url", t("Ссылка кнопки 2", "Button 2 link"), "https://…"),
+                    ],
+                },
+                Section {
+                    title: t("Своё приложение Discord", "Your own Discord app").into(),
+                    rows: vec![row(
+                        "client_id",
+                        "Application ID",
+                        t(
+                            "discord.com/developers → New Application. Его название станет заголовком статуса, а загруженные картинки — ключами для полей выше.",
+                            "discord.com/developers → New Application. Its name becomes the status title, and images you upload there become keys for the fields above.",
+                        ),
+                    )],
+                },
+                Section {
+                    title: t("Переменные", "Variables").into(),
+                    rows: variables,
+                },
+                Section {
+                    title: t("Сброс", "Reset").into(),
+                    rows: vec![Row::new(t("Вернуть всё как было", "Back to the defaults"), reset).description(t(
+                        "Тексты, картинки, кнопки и таймер станут стандартными. Включено или выключено — не меняется.",
+                        "Text, images, buttons and the timer go back to the defaults. On or off stays as it is.",
+                    ))],
                 },
             ],
         }

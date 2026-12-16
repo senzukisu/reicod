@@ -10,6 +10,7 @@ members = [
     "crates/reicod-notes",
     "crates/reicod-explorer",
     "crates/reicod-dap",
+    "crates/reicod-discord",
     "crates/reicod-setup",
     "crates/reicod-ui",
     "crates/reicod-workspace",
@@ -33,6 +34,7 @@ reicod-github = { path = "crates/reicod-github" }
 reicod-notes = { path = "crates/reicod-notes" }
 reicod-explorer = { path = "crates/reicod-explorer" }
 reicod-dap = { path = "crates/reicod-dap" }
+reicod-discord = { path = "crates/reicod-discord" }
 reicod-ui = { path = "crates/reicod-ui" }
 reicod-workspace = { path = "crates/reicod-workspace" }
 

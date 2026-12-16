@@ -20,6 +20,7 @@ reicod-github.workspace = true
 reicod-notes.workspace = true
 reicod-explorer.workspace = true
 reicod-dap.workspace = true
+reicod-discord.workspace = true
 reicod-ui.workspace = true
 reicod-workspace.workspace = true
 

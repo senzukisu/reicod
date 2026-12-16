@@ -221,7 +221,7 @@ fn read_loop(mut reader: Box<dyn Read + Send>, pending: Pending, events: Sender<
             Ok(n) => n,
         };
         decoder.push(&chunk[..n]);
-        while let Some(message) = decoder.next() {
+        while let Some(message) = decoder.next_message() {
             let message = match message {
                 Ok(message) => message,
                 Err(err) => {
@@ -310,7 +310,7 @@ mod tests {
             let request = loop {
                 let n = adapter_in.read(&mut buf).unwrap();
                 decoder.push(&buf[..n]);
-                if let Some(message) = decoder.next() {
+                if let Some(message) = decoder.next_message() {
                     break message.unwrap();
                 }
             };
