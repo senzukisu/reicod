@@ -2061,13 +2061,13 @@ impl SettingsWindow {
                             "Editor, terminal, git, settings, installer and updates.",
                         ), 0),
                         stage("0.3", t(
-                            "Заметки: хранилище, [[ссылки]], обратные ссылки, теги. Отладчик, git-гаттер.",
-                            "Notes: vault, [[links]], backlinks, tags. Debugger, git gutter.",
-                        ), 1),
+                            "Заметки: [[ссылки]], обратные ссылки, теги, предпросмотр. Отладчик, git у строк, Discord.",
+                            "Notes: [[links]], backlinks, tags, preview. Debugger, git by the lines, Discord.",
+                        ), 0),
                         stage("0.4 – 0.5", t(
                             "Связи кода и заметок, TODO, ежедневные заметки.",
                             "Code ↔ notes links, TODOs, daily notes.",
-                        ), 2),
+                        ), 1),
                         stage("0.6 – 0.8", t(
                             "Шаблоны, темы, LSP, ИИ-агент, граф, расширения на WASM.",
                             "Templates, themes, LSP, AI agent, graph, WASM extensions.",

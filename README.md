@@ -89,6 +89,22 @@ one in Settings → Appearance.
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+### 📝 Notes that link up
+Every Markdown file is a note. `[[Links]]` with suggestions as you type, backlinks,
+`#tags` and a live preview next to the text.
+
+</td>
+<td valign="top">
+
+### 🐞 A real debugger
+Breakpoints, stepping, the call stack and variables over DAP: Python, Rust, C/C++ and
+Go out of the box. Git marks changed lines and shows who wrote the one you're on.
+
+</td>
+</tr>
 </table>
 
 ## 👀 A quick tour
@@ -136,7 +152,7 @@ one in Settings → Appearance.
 
 ## 📦 Install
 
-**Installer.** Download `ReiCod-Setup-0.2.2.exe` from the
+**Installer.** Download `ReiCod-Setup-0.3.0.exe` from the
 [latest release](https://github.com/senzukisu/reicod/releases/latest) and run it.
 Pick a folder (the default is `%LOCALAPPDATA%\Programs\ReiCod`), and everything stays
 inside it:
@@ -154,7 +170,7 @@ ReiCod\
 To remove ReiCod, use *Settings → Apps* or run `uninstall.exe`. It asks whether to
 keep your settings.
 
-**Portable.** Unzip `ReiCod-0.2.2-portable.zip` anywhere, even onto a USB stick. Settings
+**Portable.** Unzip `ReiCod-0.3.0-portable.zip` anywhere, even onto a USB stick. Settings
 go into the `data` folder next to the program.
 
 > [!NOTE]
@@ -197,8 +213,8 @@ The full list is in [docs/keymap.md](docs/keymap.md).
 | ✅ | **0.1** | Window, file tree, editor, IME |
 | ✅ | **0.2** | Highlighting, tabs, splits, palette, find & replace, terminal, settings |
 | ✅ | **0.2.2** | Installer, auto-updates, English UI, GitHub sign-in, git switcher, keymap presets |
-| 🔜 | **0.3** | **Notes:** vault, live preview, `[[wiki links]]`, backlinks, tags. *Open with ReiCod* in the Explorer right-click menu, for folders and files, turned on in the installer or in Settings. **Debugger** over DAP: breakpoints, stepping, variables, call stack. **Git gutter** and inline blame |
-| | 0.4 | Links from notes into code that survive refactors, one search for both |
+| ✅ | **0.3** «Marginalia» | **Notes:** `[[wiki links]]`, backlinks, tags, live preview. **Debugger** over DAP. **Git gutter** and inline blame. *Open with ReiCod* in Explorer. Discord status |
+| 🔜 | **0.4** | Links from notes into code that survive refactors, one search for both |
 | | 0.5 | TODOs as tasks, a note per branch, daily notes, sync through git |
 | | 0.6 | Templates, `/` commands, quick note, **custom themes** |
 | | 0.7 | LSP, an AI agent panel, running code blocks from notes |

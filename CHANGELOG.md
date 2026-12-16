@@ -4,7 +4,10 @@
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each stage of the roadmap
 is one version: 0.3, 0.4 and so on. 0.2.2 is the last patch-style version.
 
-## [Unreleased]
+## [0.3.0] «Marginalia» — 2026-12-16
+
+Notes in the margins of your code: the first stage of the notes app, a debugger, and git
+right next to the lines.
 
 ### Added
 - **Notes.** Every Markdown file in the open folder is a note. `[[Links]]` are
