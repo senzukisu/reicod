@@ -2,6 +2,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod account;
+mod anim;
 mod editor_view;
 mod file_tree_panel;
 mod find_bar;
@@ -33,6 +34,8 @@ use crate::workspace::Workspace;
 gpui::actions!(reicod, [Quit]);
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Every release gets a name.
+pub const RELEASE_NAME: &str = "Launchpad";
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();

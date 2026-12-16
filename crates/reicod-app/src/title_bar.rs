@@ -278,7 +278,13 @@ impl TitleBar {
                 .into_any_element(),
             _ => return None,
         };
-        Some(element)
+        // the pill fades in when it appears and when it changes
+        let key = match state {
+            State::Available(_) => "update-available",
+            State::Downloading { .. } => "update-progress",
+            _ => "update-ready",
+        };
+        Some(crate::anim::appear(div().child(element), key).into_any_element())
     }
 
     fn render_account_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -556,7 +562,7 @@ impl TitleBar {
                 .position_mode(AnchoredPositionMode::Window)
                 .position(point(width - px(buttons), px(HEIGHT + 2.)))
                 .snap_to_window_with_margin(px(8.))
-                .child(list),
+                .child(crate::anim::appear(list, "account-menu")),
         )
         .with_priority(2)
     }
@@ -666,7 +672,7 @@ impl TitleBar {
                 .position_mode(AnchoredPositionMode::Window)
                 .position(point(x, px(HEIGHT + 2.)))
                 .snap_to_window_with_margin(px(8.))
-                .child(list),
+                .child(crate::anim::appear(list, ("menu", ix))),
         )
         .with_priority(2)
     }

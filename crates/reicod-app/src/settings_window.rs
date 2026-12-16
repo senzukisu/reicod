@@ -1522,57 +1522,130 @@ impl SettingsWindow {
             })
         };
 
-        let icon = gpui::img(std::sync::Arc::new(gpui::Image::from_bytes(
-            gpui::ImageFormat::Png,
-            include_bytes!("../../../assets/icon.png").to_vec(),
-        )))
-        .size(px(88.));
+        // --- the card on top ---
+        let icon = crate::anim::page(
+            gpui::img(std::sync::Arc::new(gpui::Image::from_bytes(
+                gpui::ImageFormat::Png,
+                include_bytes!("../../../assets/icon.png").to_vec(),
+            )))
+            .size(px(96.)),
+            "about-icon",
+        );
+        let chip = |text: String, accent: bool| {
+            div()
+                .px_2()
+                .py_0p5()
+                .rounded_md()
+                .text_xs()
+                .border_1()
+                .border_color(if accent {
+                    theme.text_accent.opacity(0.5)
+                } else {
+                    theme.border
+                })
+                .text_color(if accent {
+                    theme.text_accent
+                } else {
+                    theme.text_muted
+                })
+                .child(text)
+        };
+        let languages = LanguageRegistry::builtin().languages().count();
+        let fact = |value: String, label: &'static str| {
+            div()
+                .flex_1()
+                .p_3()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .rounded_md()
+                .bg(theme.background)
+                .border_1()
+                .border_color(theme.border)
+                .child(div().text_lg().child(value))
+                .child(div().text_xs().text_color(theme.text_muted).child(label))
+        };
         let hero = div()
             .mt_6()
-            .p_6()
-            .flex()
-            .items_center()
-            .gap_6()
             .rounded_lg()
             .border_1()
             .border_color(theme.border)
             .bg(theme.panel_background)
-            .child(icon)
+            .overflow_hidden()
+            .child(
+                // a thin accent line, the only color on the page
+                div().h(px(2.)).w_full().bg(theme.text_accent.opacity(0.7)),
+            )
             .child(
                 div()
+                    .p_6()
                     .flex()
                     .flex_col()
-                    .gap_1()
-                    .child(div().text_2xl().child("ReiCod"))
+                    .gap_5()
                     .child(
-                        div()
-                            .text_color(theme.text_muted)
-                            .child(crate::tr!(
-                                "Версия {VERSION}",
-                                "Version {VERSION}"
-                            )),
+                        div().flex().items_center().gap_6().child(icon).child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(div().text_2xl().child("ReiCod"))
+                                        .child(chip(VERSION.to_owned(), false))
+                                        .child(chip(format!("«{}»", crate::RELEASE_NAME), true)),
+                                )
+                                .child(div().text_color(theme.text_muted).child(t(
+                                    "Код и заметки о нём — в одном быстром окне.",
+                                    "Your code and the notes about it, in one fast window.",
+                                )))
+                                .child(
+                                    div()
+                                        .pt_1()
+                                        .flex()
+                                        .flex_wrap()
+                                        .gap_2()
+                                        .child(link(
+                                            "about-site",
+                                            t("Сайт", "Website"),
+                                            "https://senzukisu.github.io/reicod/".to_owned(),
+                                        ))
+                                        .child(link("about-github", "GitHub", repo.to_owned()))
+                                        .child(link(
+                                            "about-changes",
+                                            t("Что нового", "What's new"),
+                                            format!(
+                                                "{repo}/blob/main/{}",
+                                                crate::workspace::changelog_path()
+                                            ),
+                                        ))
+                                        .child(link(
+                                            "about-issue",
+                                            t("Сообщить об ошибке", "Report a bug"),
+                                            format!("{repo}/issues/new"),
+                                        )),
+                                ),
+                        ),
                     )
-                    .child(div().text_sm().text_color(theme.text_muted).child(t(
-                        "Быстрый редактор кода и заметок на Rust. Код и заметки о нём — в одном окне.",
-                        "A fast code and notes editor in Rust. Your code and the notes about it, in one window.",
-                    )))
                     .child(
                         div()
-                            .pt_3()
                             .flex()
-                            .flex_wrap()
-                            .gap_2()
-                            .child(link("about-github", "GitHub", repo.to_owned()))
-                            .child(link(
-                                "about-changes",
-                                t("Что нового", "What's new"),
-                                format!("{repo}/blob/main/{}", crate::workspace::changelog_path()),
+                            .gap_3()
+                            .child(fact(
+                                languages.to_string(),
+                                t("языков из коробки", "languages built in"),
                             ))
-                            .child(link(
-                                "about-issue",
-                                t("Сообщить об ошибке", "Report a bug"),
-                                format!("{repo}/issues/new"),
-                            )),
+                            .child(fact(
+                                "Rust".into(),
+                                t("и ни строчки JavaScript", "and not a line of JavaScript"),
+                            ))
+                            .child(fact(
+                                "GPU".into(),
+                                t("рисует видеокарта", "drawn by the graphics card"),
+                            ))
+                            .child(fact("MIT".into(), t("открытый код", "open source"))),
                     ),
             );
 
@@ -1584,6 +1657,24 @@ impl SettingsWindow {
             dir.as_ref()
                 .map(|d| d.display().to_string())
                 .unwrap_or_default()
+        };
+
+        // --- where it's going ---
+        let stage = |version: &'static str, what: &'static str, state: u8| {
+            let (mark, color) = match state {
+                0 => ("✓", theme.text_accent),
+                1 => ("●", theme.text),
+                _ => ("○", theme.text_muted),
+            };
+            Row::new(
+                format!("{mark}  {version}"),
+                div().text_sm().text_color(color).child(match state {
+                    0 => t("готово", "done"),
+                    1 => t("в работе", "in progress"),
+                    _ => t("впереди", "ahead"),
+                }),
+            )
+            .description(what)
         };
 
         let credit = |name: &'static str, what: &'static str, url: &'static str| {
@@ -1599,20 +1690,7 @@ impl SettingsWindow {
                     rows: vec![
                         self.update_row(cx),
                         Row::new(
-                            t("Лицензия", "License"),
-                            div().text_color(theme.text_muted).child("MIT"),
-                        )
-                        .description(t(
-                            "Код открыт, его можно читать, менять и распространять.",
-                            "Open source: read it, change it, share it.",
-                        )),
-                    ],
-                },
-                Section {
-                    title: t("Папки", "Folders").into(),
-                    rows: vec![
-                        Row::new(
-                            t("Программа", "Program"),
+                            t("Программа", "Program folder"),
                             open_dir("about-exe", exe_dir.clone()),
                         )
                         .description(shown(&exe_dir)),
@@ -1624,14 +1702,32 @@ impl SettingsWindow {
                     ],
                 },
                 Section {
+                    title: t("Дорога", "Roadmap").into(),
+                    rows: vec![
+                        stage("0.1 – 0.2", t(
+                            "Редактор, терминал, git, настройки, установщик и обновления.",
+                            "Editor, terminal, git, settings, installer and updates.",
+                        ), 0),
+                        stage("0.3", t(
+                            "Заметки: хранилище, [[ссылки]], обратные ссылки, теги. Отладчик, git-гаттер.",
+                            "Notes: vault, [[links]], backlinks, tags. Debugger, git gutter.",
+                        ), 1),
+                        stage("0.4 – 0.5", t(
+                            "Связи кода и заметок, TODO, ежедневные заметки.",
+                            "Code ↔ notes links, TODOs, daily notes.",
+                        ), 2),
+                        stage("0.6 – 0.8", t(
+                            "Шаблоны, темы, LSP, ИИ-агент, граф, расширения на WASM.",
+                            "Templates, themes, LSP, AI agent, graph, WASM extensions.",
+                        ), 2),
+                    ],
+                },
+                Section {
                     title: t("Сделано на", "Built with").into(),
                     rows: vec![
                         credit(
                             "GPUI",
-                            t(
-                                "Интерфейс на видеокарте, из Zed",
-                                "GPU-accelerated UI framework from Zed",
-                            ),
+                            t("Интерфейс на видеокарте, из Zed", "GPU-accelerated UI from Zed"),
                             "https://gpui.rs",
                         ),
                         credit(
@@ -1655,6 +1751,14 @@ impl SettingsWindow {
                             "https://www.jetbrains.com/lp/mono/",
                         ),
                     ],
+                },
+                Section {
+                    title: t("Лицензия", "License").into(),
+                    rows: vec![Row::new("MIT", link("about-license", t("Текст", "Read"), format!("{repo}/blob/main/LICENSE")))
+                        .description(t(
+                            "Читайте, меняйте, распространяйте. © 2026 Senzuki.",
+                            "Read it, change it, share it. © 2026 Senzuki.",
+                        ))],
                 },
             ],
         }
@@ -1787,8 +1891,10 @@ impl SettingsWindow {
             })))
             .when(open, |el| {
                 el.child(
-                    deferred(anchored().snap_to_window_with_margin(px(8.)).child(list))
-                        .with_priority(1),
+                    deferred(anchored().snap_to_window_with_margin(px(8.)).child(
+                        crate::anim::appear(list, ElementId::Name(format!("{id}-in").into())),
+                    ))
+                    .with_priority(1),
                 )
             })
             .into_any_element()
@@ -2036,14 +2142,20 @@ impl SettingsWindow {
             .track_scroll(&self.content_scroll)
             .px_10()
             .py_6()
-            .child(
+            .child(crate::anim::page(
                 div()
                     .w_full()
                     .max_w(px(780.))
                     .flex()
                     .flex_col()
                     .children(children),
-            )
+                // a new page (or a new search) settles in; typing doesn't replay it
+                ElementId::Name(match (query.is_empty(), &self.language) {
+                    (false, _) => "content-search".into(),
+                    (true, Some(language)) => format!("content-{}-{language}", self.page).into(),
+                    (true, None) => format!("content-{}", self.page).into(),
+                }),
+            ))
     }
 }
 
@@ -2399,13 +2511,31 @@ fn stepper_buttons(
 
 fn toggle(id: SharedString, on: bool, path: Vec<String>, cx: &App) -> impl IntoElement {
     let theme = theme(cx);
+    // 40 wide, minus the border, the padding and the 14px knob
+    const TRAVEL: f32 = 40. - 2. - 6. - 14.;
+    let knob =
+        div()
+            .size(px(14.))
+            .rounded_full()
+            .bg(if on { gpui::white() } else { theme.text_muted });
+    let knob = if crate::anim::was_toggled(&id) {
+        crate::anim::slide(
+            knob,
+            ElementId::Name(format!("{id}-{on}").into()),
+            on,
+            TRAVEL,
+        )
+        .into_any_element()
+    } else {
+        knob.when(on, |el| el.ml(px(TRAVEL))).into_any_element()
+    };
+    let clicked = id.clone();
     div()
         .id(ElementId::Name(id))
         .w(px(40.))
         .h(px(22.))
         .p(px(3.))
         .flex()
-        .when(on, |el| el.justify_end())
         .rounded_full()
         .cursor_pointer()
         .border_1()
@@ -2415,12 +2545,9 @@ fn toggle(id: SharedString, on: bool, path: Vec<String>, cx: &App) -> impl IntoE
         } else {
             theme.element_selected
         })
-        .child(div().size(px(14.)).rounded_full().bg(if on {
-            gpui::white()
-        } else {
-            theme.text_muted
-        }))
+        .child(knob)
         .on_click(move |_, _, cx| {
+            crate::anim::mark_toggled(&clicked);
             let keys: Vec<&str> = path.iter().map(String::as_str).collect();
             settings::update(cx, |f| f.set(&keys, !on));
         })

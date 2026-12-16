@@ -1041,7 +1041,10 @@ impl Render for Workspace {
                     .absolute()
                     .top(px(crate::title_bar::HEIGHT + 4.))
                     .left(px(60.))
-                    .child(picker.clone())
+                    .child(crate::anim::appear(
+                        div().child(picker.clone()),
+                        "git-picker",
+                    ))
             }))
             .children(self.modal.as_ref().map(|modal| {
                 div()
@@ -1051,7 +1054,10 @@ impl Render for Workspace {
                     .w_full()
                     .flex()
                     .justify_center()
-                    .child(modal.picker.clone())
+                    .child(crate::anim::appear(
+                        div().child(modal.picker.clone()),
+                        "modal",
+                    ))
             }))
     }
 }
