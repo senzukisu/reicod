@@ -28,6 +28,7 @@ actions!(
         OpenSettingsFile,
         ToggleTheme,
         FocusFileTree,
+        ToggleFileTree,
         FocusEditor,
         RefreshFileTree,
         ToggleCommandPalette,
@@ -94,6 +95,13 @@ pub fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
             Box::new(editor::FindAndReplace),
         ),
         (t("Дерево файлов", "File tree"), Box::new(FocusFileTree)),
+        (
+            t(
+                "Показать / скрыть дерево файлов",
+                "Show / hide the file tree",
+            ),
+            Box::new(ToggleFileTree),
+        ),
         (
             t("Обновить дерево файлов", "Refresh file tree"),
             Box::new(RefreshFileTree),
@@ -178,6 +186,7 @@ pub struct Workspace {
     _vault_scan: Option<Task<()>>,
     preview: Entity<crate::markdown_preview::MarkdownPreview>,
     preview_open: bool,
+    tree_open: bool,
 }
 
 impl Workspace {
@@ -255,6 +264,7 @@ impl Workspace {
             _vault_scan: None,
             preview,
             preview_open: false,
+            tree_open: true,
         };
         this.watch_pane(&pane, window, cx);
         this
@@ -556,6 +566,21 @@ impl Workspace {
         }
     }
 
+    fn toggle_file_tree(
+        &mut self,
+        _: &ToggleFileTree,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tree_open = !self.tree_open;
+        if self.tree_open {
+            self.file_tree.focus_handle(cx).focus(window, cx);
+        } else if let Some(editor) = self.active_editor(cx) {
+            editor.read(cx).focus_handle(cx).focus(window, cx);
+        }
+        cx.notify();
+    }
+
     fn toggle_preview(&mut self, _: &TogglePreview, _: &mut Window, cx: &mut Context<Self>) {
         self.preview_open = !self.preview_open;
         cx.notify();
@@ -763,6 +788,7 @@ impl Workspace {
     }
 
     fn focus_file_tree(&mut self, _: &FocusFileTree, window: &mut Window, cx: &mut Context<Self>) {
+        self.tree_open = true;
         self.file_tree.focus_handle(cx).focus(window, cx);
     }
 
@@ -779,11 +805,93 @@ impl Workspace {
         self.title_bar.update(cx, |bar, cx| bar.close_menu(cx));
     }
 
-    fn render_status_bar(&self, cx: &App) -> impl IntoElement {
+    fn render_status_bar(&self, window: &Window, cx: &App) -> impl IntoElement {
         let theme = theme(cx);
         let show = &crate::settings::get(cx).layout;
         let mut left = div().flex().items_center().gap_3();
         let mut right = div().flex().items_center().gap_3();
+
+        // icon buttons at both ends, like Zed's
+        let button = |id: &'static str,
+                      icon: &'static str,
+                      tip: &'static str,
+                      action: Box<dyn Action>,
+                      on: bool| {
+            let keys = window
+                .highest_precedence_binding_for_action(action.as_ref())
+                .map(|b| crate::keymap::binding_label(&b));
+            div()
+                .id(id)
+                .size(px(22.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_md()
+                .cursor_pointer()
+                .hover(|el| el.bg(theme.element_hover))
+                .when(on, |el| el.bg(theme.element_selected))
+                .child(gpui::svg().path(icon).size(px(14.)).text_color(if on {
+                    theme.text_accent
+                } else {
+                    theme.text_muted
+                }))
+                .tooltip(crate::tooltip::Tooltip::text(tip, keys))
+                .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+        };
+        let is_note = self
+            .active_editor(cx)
+            .and_then(|e| e.read(cx).path())
+            .is_some_and(|p| reicod_notes::is_note(&p));
+        let start = div()
+            .flex()
+            .items_center()
+            .gap_0p5()
+            .child(button(
+                "sb-tree",
+                "icons/panel-left.svg",
+                t("Дерево файлов", "File tree"),
+                Box::new(ToggleFileTree),
+                self.tree_open,
+            ))
+            .child(button(
+                "sb-search",
+                "icons/search.svg",
+                t("Найти файл", "Find a file"),
+                Box::new(ToggleFileFinder),
+                false,
+            ))
+            .child(button(
+                "sb-commands",
+                "icons/list.svg",
+                t("Все команды", "All commands"),
+                Box::new(ToggleCommandPalette),
+                false,
+            ));
+        let mut end = div().flex().items_center().gap_0p5();
+        if is_note {
+            end = end
+                .child(button(
+                    "sb-preview",
+                    "icons/eye.svg",
+                    t("Предпросмотр", "Preview"),
+                    Box::new(TogglePreview),
+                    self.preview_open,
+                ))
+                .child(button(
+                    "sb-notes",
+                    "icons/panel-right.svg",
+                    t("Панель заметки", "Note panel"),
+                    Box::new(ToggleNotesPanel),
+                    self.notes_open,
+                ));
+        }
+        end = end.child(button(
+            "sb-terminal",
+            "icons/terminal.svg",
+            t("Терминал", "Terminal"),
+            Box::new(ToggleTerminal),
+            self.terminal_open,
+        ));
 
         if let Some(editor) = self.active_editor(cx) {
             let editor = editor.read(cx);
@@ -840,7 +948,7 @@ impl Workspace {
         div()
             .h(px(26.))
             .flex_none()
-            .px_3()
+            .px_1()
             .flex()
             .items_center()
             .justify_between()
@@ -849,8 +957,8 @@ impl Workspace {
             .border_color(theme.border)
             .text_color(theme.text_muted)
             .text_xs()
-            .child(left)
-            .child(right)
+            .child(div().flex().items_center().gap_3().child(start).child(left))
+            .child(div().flex().items_center().gap_3().child(right).child(end))
     }
 
     fn show_modal(
@@ -1227,7 +1335,7 @@ impl Focusable for Workspace {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx).clone();
         let editor_area = self.render_member(self.panes.root(), cx);
 
@@ -1260,6 +1368,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::switch_worktree))
             .on_action(cx.listener(Self::toggle_notes_panel))
             .on_action(cx.listener(Self::toggle_preview))
+            .on_action(cx.listener(Self::toggle_file_tree))
             .on_action(cx.listener(Self::open_web_profile))
             .on_action(cx.listener(Self::new_note))
             .on_action(cx.listener(Self::search_tags))
@@ -1277,15 +1386,17 @@ impl Render for Workspace {
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .child(
-                        div()
-                            .w(px(260.))
-                            .flex_none()
-                            .h_full()
-                            .border_r_1()
-                            .border_color(theme.border)
-                            .child(self.file_tree.clone()),
-                    )
+                    .when(self.tree_open, |el| {
+                        el.child(
+                            div()
+                                .w(px(260.))
+                                .flex_none()
+                                .h_full()
+                                .border_r_1()
+                                .border_color(theme.border)
+                                .child(self.file_tree.clone()),
+                        )
+                    })
                     .child(
                         div()
                             .flex_1()
@@ -1313,7 +1424,7 @@ impl Render for Workspace {
                     ),
             )
             .when(crate::settings::get(cx).layout.status_bar, |el| {
-                el.child(self.render_status_bar(cx))
+                el.child(self.render_status_bar(window, cx))
             })
             .children(self.git_picker.as_ref().map(|(picker, _, _)| {
                 div()

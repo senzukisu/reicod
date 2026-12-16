@@ -3,6 +3,7 @@
 
 mod account;
 mod anim;
+mod assets;
 mod editor_view;
 mod file_tree_panel;
 mod find_bar;
@@ -21,6 +22,7 @@ mod terminal_panel;
 mod terminal_view;
 mod text_input;
 mod title_bar;
+mod tooltip;
 mod updater;
 mod workspace;
 
@@ -53,54 +55,56 @@ fn main() {
         None => (std::env::current_dir().ok(), None),
     };
 
-    gpui_platform::application().run(move |cx: &mut App| {
-        fonts::load(cx);
-        settings::init(cx);
-        account::init(cx);
-        updater::init(cx);
-        cx.on_action(|_: &Quit, cx| cx.quit());
+    gpui_platform::application()
+        .with_assets(assets::Assets)
+        .run(move |cx: &mut App| {
+            fonts::load(cx);
+            settings::init(cx);
+            account::init(cx);
+            updater::init(cx);
+            cx.on_action(|_: &Quit, cx| cx.quit());
 
-        let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
-        cx.open_window(
-            WindowOptions {
-                // `bounds` is the size it restores to
-                window_bounds: Some(WindowBounds::Maximized(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("ReiCod".into()),
-                    // we draw our own title bar
-                    appears_transparent: true,
+            let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+            cx.open_window(
+                WindowOptions {
+                    // `bounds` is the size it restores to
+                    window_bounds: Some(WindowBounds::Maximized(bounds)),
+                    titlebar: Some(TitlebarOptions {
+                        title: Some("ReiCod".into()),
+                        // we draw our own title bar
+                        appears_transparent: true,
+                        ..Default::default()
+                    }),
                     ..Default::default()
-                }),
-                ..Default::default()
-            },
-            move |window, cx| {
-                let workspace = cx.new(|cx| Workspace::new(window, cx));
-                workspace.update(cx, |ws, cx| {
-                    if let Some(root) = &root {
-                        ws.open_folder_path(root, window, cx);
-                    }
-                    if let Some(file) = file.clone() {
-                        ws.open_file(file, window, cx);
-                    }
-                    if root.is_none() && file.is_none() {
-                        ws.focus_handle(cx).focus(window, cx);
-                    }
-                });
-                if open_settings {
-                    window.defer(cx, |window, cx| {
-                        window.dispatch_action(Box::new(workspace::OpenSettings), cx)
+                },
+                move |window, cx| {
+                    let workspace = cx.new(|cx| Workspace::new(window, cx));
+                    workspace.update(cx, |ws, cx| {
+                        if let Some(root) = &root {
+                            ws.open_folder_path(root, window, cx);
+                        }
+                        if let Some(file) = file.clone() {
+                            ws.open_file(file, window, cx);
+                        }
+                        if root.is_none() && file.is_none() {
+                            ws.focus_handle(cx).focus(window, cx);
+                        }
                     });
+                    if open_settings {
+                        window.defer(cx, |window, cx| {
+                            window.dispatch_action(Box::new(workspace::OpenSettings), cx)
+                        });
+                    }
+                    workspace
+                },
+            )
+            .detach_and_log_err(cx);
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit();
                 }
-                workspace
-            },
-        )
-        .detach_and_log_err(cx);
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
-        cx.activate(true);
-    });
+            })
+            .detach();
+            cx.activate(true);
+        });
 }
