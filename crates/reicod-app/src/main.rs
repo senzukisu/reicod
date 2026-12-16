@@ -4,6 +4,8 @@
 mod editor_view;
 mod file_tree_panel;
 mod find_bar;
+mod fonts;
+mod i18n;
 mod keymap;
 mod languages;
 mod pane;
@@ -27,6 +29,8 @@ use crate::workspace::Workspace;
 
 gpui::actions!(reicod, [Quit]);
 
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
@@ -42,6 +46,7 @@ fn main() {
     };
 
     gpui_platform::application().run(move |cx: &mut App| {
+        fonts::load(cx);
         settings::init(cx);
         keymap::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());

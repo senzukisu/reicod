@@ -1,5 +1,6 @@
 //! A search box over a list, used by the command palette and Ctrl+P.
 
+use crate::i18n::t;
 use gpui::{
     actions, div, prelude::*, px, App, Context, Entity, EventEmitter, FocusHandle, Focusable,
     FontWeight, HighlightStyle, ScrollHandle, SharedString, StyledText, Subscription, Window,
@@ -225,7 +226,7 @@ impl Render for Picker {
                                 .px_3()
                                 .py_2()
                                 .text_color(theme.text_muted)
-                                .child("Ничего не найдено"),
+                                .child(t("Ничего не найдено", "No matches")),
                         )
                     }),
             )

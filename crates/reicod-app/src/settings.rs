@@ -112,6 +112,9 @@ pub fn ensure_file(path: &Path) -> std::io::Result<String> {
 
 fn apply(cx: &mut App) {
     let settings = get(cx).clone();
+    crate::i18n::set(crate::i18n::Lang::from_setting(
+        settings.ui.language.as_deref(),
+    ));
 
     let mut theme = match settings.theme {
         ThemeMode::Dark => Theme::dark(),

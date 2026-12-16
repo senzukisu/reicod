@@ -48,7 +48,13 @@ impl TerminalView {
             let _ = tx.try_send(event);
         }) {
             Ok(terminal) => (Some(terminal), None),
-            Err(err) => (None, Some(format!("Не удалось запустить оболочку: {err}"))),
+            Err(err) => (
+                None,
+                Some(crate::tr!(
+                    "Не удалось запустить оболочку: {err}",
+                    "Couldn't start the shell: {err}"
+                )),
+            ),
         };
 
         let events = cx.spawn(async move |this, cx| {

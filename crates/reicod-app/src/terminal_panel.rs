@@ -113,10 +113,10 @@ impl Render for TerminalPanel {
             .enumerate()
             .map(|(ix, (view, _))| {
                 let active = ix == self.active;
-                let title: SharedString = view
-                    .read(cx)
-                    .title()
-                    .unwrap_or_else(|| format!("Терминал {}", ix + 1).into());
+                let title: SharedString = view.read(cx).title().unwrap_or_else(|| {
+                    let n = ix + 1;
+                    crate::tr!("Терминал {n}", "Terminal {n}").into()
+                });
                 let close_view = view.clone();
                 div()
                     .id(("terminal-tab", ix))

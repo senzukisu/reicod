@@ -3,15 +3,18 @@
 //! On Windows the drag area and buttons are marked with `window_control_area`,
 //! so the OS treats them as a real caption (snap layouts, double-click to maximize).
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use gpui::{
     actions, anchored, deferred, div, point, prelude::*, px, Action, Anchor, AnchoredPositionMode,
-    App, Context, KeyContext, MouseButton, SharedString, Window, WindowControlArea,
+    App, Bounds, Context, KeyContext, MouseButton, Pixels, SharedString, Window, WindowControlArea,
 };
 use reicod_ui::theme;
 
-use crate::{editor_view as editor, workspace as ws, Quit};
+use crate::i18n::t;
+use crate::{editor_view as editor, pane, workspace as ws, Quit};
 
 actions!(title_bar, [CloseMenu]);
 
@@ -33,40 +36,100 @@ fn menus() -> Vec<Menu> {
         Menu {
             name: "ReiCod",
             entries: vec![
-                Item("Настройки", Box::new(ws::OpenSettings)),
-                Item("Открыть settings.toml", Box::new(ws::OpenSettingsFile)),
+                Item(t("О ReiCod", "About ReiCod"), Box::new(ws::About)),
                 Separator,
-                Item("Выход", Box::new(Quit)),
+                Item(t("Настройки", "Settings"), Box::new(ws::OpenSettings)),
+                Item(
+                    t("Открыть settings.toml", "Open settings.toml"),
+                    Box::new(ws::OpenSettingsFile),
+                ),
+                Item(t("Сменить тему", "Toggle theme"), Box::new(ws::ToggleTheme)),
+                Separator,
+                Item(t("Выход", "Quit"), Box::new(Quit)),
             ],
         },
         Menu {
-            name: "Файл",
+            name: t("Файл", "File"),
             entries: vec![
-                Item("Открыть папку…", Box::new(ws::OpenFolder)),
+                Item(
+                    t("Открыть файл…", "Open file…"),
+                    Box::new(ws::ToggleFileFinder),
+                ),
+                Item(
+                    t("Открыть папку…", "Open folder…"),
+                    Box::new(ws::OpenFolder),
+                ),
                 Separator,
-                Item("Сохранить", Box::new(editor::Save)),
+                Item(t("Сохранить", "Save"), Box::new(editor::Save)),
+                Item(
+                    t("Закрыть вкладку", "Close tab"),
+                    Box::new(pane::CloseActiveItem),
+                ),
             ],
         },
         Menu {
-            name: "Правка",
+            name: t("Правка", "Edit"),
             entries: vec![
-                Item("Отменить", Box::new(editor::Undo)),
-                Item("Повторить", Box::new(editor::Redo)),
+                Item(t("Отменить", "Undo"), Box::new(editor::Undo)),
+                Item(t("Повторить", "Redo"), Box::new(editor::Redo)),
                 Separator,
-                Item("Вырезать", Box::new(editor::Cut)),
-                Item("Копировать", Box::new(editor::Copy)),
-                Item("Вставить", Box::new(editor::Paste)),
+                Item(t("Вырезать", "Cut"), Box::new(editor::Cut)),
+                Item(t("Копировать", "Copy"), Box::new(editor::Copy)),
+                Item(t("Вставить", "Paste"), Box::new(editor::Paste)),
+                Item(t("Выделить всё", "Select all"), Box::new(editor::SelectAll)),
                 Separator,
-                Item("Выделить всё", Box::new(editor::SelectAll)),
+                Item(t("Найти", "Find"), Box::new(editor::Find)),
+                Item(
+                    t("Найти и заменить", "Find and replace"),
+                    Box::new(editor::FindAndReplace),
+                ),
             ],
         },
         Menu {
-            name: "Вид",
+            name: t("Вид", "View"),
             entries: vec![
-                Item("Дерево файлов", Box::new(ws::FocusFileTree)),
-                Item("Обновить дерево", Box::new(ws::RefreshFileTree)),
+                Item(
+                    t("Палитра команд", "Command palette"),
+                    Box::new(ws::ToggleCommandPalette),
+                ),
+                Item(t("Дерево файлов", "File tree"), Box::new(ws::FocusFileTree)),
+                Item(t("Терминал", "Terminal"), Box::new(ws::ToggleTerminal)),
+                Item(
+                    t("Новый терминал", "New terminal"),
+                    Box::new(ws::NewTerminal),
+                ),
                 Separator,
-                Item("Сменить тему", Box::new(ws::ToggleTheme)),
+                Item(
+                    t("Разделить вправо", "Split right"),
+                    Box::new(pane::SplitRight),
+                ),
+                Item(t("Разделить вниз", "Split down"), Box::new(pane::SplitDown)),
+                Item(
+                    t("Следующая вкладка", "Next tab"),
+                    Box::new(pane::ActivateNextItem),
+                ),
+                Separator,
+                Item(
+                    t("Обновить дерево", "Refresh file tree"),
+                    Box::new(ws::RefreshFileTree),
+                ),
+            ],
+        },
+        Menu {
+            name: t("Справка", "Help"),
+            entries: vec![
+                Item(t("Документация", "Documentation"), Box::new(ws::OpenDocs)),
+                Item(
+                    t("Горячие клавиши", "Keyboard shortcuts"),
+                    Box::new(ws::OpenKeymapDocs),
+                ),
+                Item(t("Что нового", "What's new"), Box::new(ws::OpenChangelog)),
+                Item(
+                    t("Сообщить об ошибке", "Report a bug"),
+                    Box::new(ws::ReportIssue),
+                ),
+                Separator,
+                Item(t("О ReiCod", "About ReiCod"), Box::new(ws::About)),
             ],
         },
     ]
@@ -76,6 +139,8 @@ pub struct TitleBar {
     project: Option<SharedString>,
     branch: Option<SharedString>,
     open_menu: Option<usize>,
+    /// Where each menu name was drawn last frame; dropdowns open under them.
+    menu_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
 }
 
 impl TitleBar {
@@ -84,6 +149,7 @@ impl TitleBar {
             project: None,
             branch: None,
             open_menu: None,
+            menu_bounds: Rc::default(),
         }
     }
 
@@ -142,14 +208,15 @@ impl TitleBar {
                     }
                 }));
             if is_open {
-                item = item.child(self.render_dropdown(menu, cx));
+                item = item.child(self.render_dropdown(ix, menu, cx));
             }
             row = row.child(item);
         }
-        row
+        let bounds = self.menu_bounds.clone();
+        row.on_children_prepainted(move |children, _, _| *bounds.borrow_mut() = children)
     }
 
-    fn render_dropdown(&self, menu: Menu, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_dropdown(&self, ix: usize, menu: Menu, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx).clone();
         // Show editor shortcuts even when focus is in the file tree.
         let mut key_context = KeyContext::default();
@@ -159,7 +226,7 @@ impl TitleBar {
         let mut list = div()
             .id("menu-dropdown")
             .occlude()
-            .min_w(px(240.))
+            .min_w(px(260.))
             .py_1()
             .flex()
             .flex_col()
@@ -198,10 +265,17 @@ impl TitleBar {
             };
         }
 
+        // right under the menu name, below the title bar, so nothing in the bar is covered
+        let x = self
+            .menu_bounds
+            .borrow()
+            .get(ix)
+            .map_or(px(6.), |b| b.left());
         deferred(
             anchored()
                 .anchor(Anchor::TopLeft)
-                .offset(point(px(0.), px(HEIGHT - 6.)))
+                .position_mode(AnchoredPositionMode::Window)
+                .position(point(x, px(HEIGHT + 2.)))
                 .snap_to_window_with_margin(px(8.))
                 .child(list),
         )
@@ -320,18 +394,10 @@ struct Shortcut {
 
 impl RenderOnce for Shortcut {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let os = cx.platform_info().os;
         let text = window
             .bindings_for_action_in_context(self.action.as_ref(), self.context)
             .last()
-            .map(|binding| {
-                binding
-                    .keystrokes()
-                    .iter()
-                    .map(|k| k.display(os).to_string())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            })
+            .map(crate::keymap::binding_label)
             .unwrap_or_default();
         div().text_xs().text_color(theme(cx).text_muted).child(text)
     }

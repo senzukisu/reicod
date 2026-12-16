@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use crate::i18n::t;
 use gpui::{
     actions, div, prelude::*, px, Action, AnyElement, App, Context, Entity, FocusHandle, Focusable,
     PathPromptOptions, PromptLevel, SharedString, Subscription, Window,
@@ -30,39 +31,73 @@ actions!(
         ToggleCommandPalette,
         ToggleFileFinder,
         ToggleTerminal,
-        NewTerminal
+        NewTerminal,
+        About,
+        OpenDocs,
+        OpenKeymapDocs,
+        OpenChangelog,
+        ReportIssue
     ]
 );
 
 pub const KEY_CONTEXT: &str = "Workspace";
 
+pub const REPO_URL: &str = "https://github.com/senzukisu/reicod";
+
 /// Ctrl+P stops listing after this many files.
 const MAX_PROJECT_FILES: usize = 50_000;
 
 /// Everything the command palette offers, in the order shown for an empty query.
-fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
+pub fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
     vec![
-        ("Открыть файл", Box::new(ToggleFileFinder)),
-        ("Открыть папку", Box::new(OpenFolder)),
-        ("Сохранить", Box::new(editor::Save)),
-        ("Закрыть вкладку", Box::new(pane::CloseActiveItem)),
-        ("Следующая вкладка", Box::new(pane::ActivateNextItem)),
-        ("Предыдущая вкладка", Box::new(pane::ActivatePrevItem)),
-        ("Разделить вправо", Box::new(pane::SplitRight)),
-        ("Разделить вниз", Box::new(pane::SplitDown)),
-        ("Отменить", Box::new(editor::Undo)),
-        ("Повторить", Box::new(editor::Redo)),
-        ("Выделить всё", Box::new(editor::SelectAll)),
-        ("Найти", Box::new(editor::Find)),
-        ("Найти и заменить", Box::new(editor::FindAndReplace)),
-        ("Дерево файлов", Box::new(FocusFileTree)),
-        ("Обновить дерево файлов", Box::new(RefreshFileTree)),
-        ("Настройки", Box::new(OpenSettings)),
-        ("Открыть settings.toml", Box::new(OpenSettingsFile)),
-        ("Терминал", Box::new(ToggleTerminal)),
-        ("Новый терминал", Box::new(NewTerminal)),
-        ("Сменить тему", Box::new(ToggleTheme)),
-        ("Выход", Box::new(Quit)),
+        (t("Открыть файл", "Open file"), Box::new(ToggleFileFinder)),
+        (t("Открыть папку", "Open folder"), Box::new(OpenFolder)),
+        (t("Сохранить", "Save"), Box::new(editor::Save)),
+        (
+            t("Закрыть вкладку", "Close tab"),
+            Box::new(pane::CloseActiveItem),
+        ),
+        (
+            t("Следующая вкладка", "Next tab"),
+            Box::new(pane::ActivateNextItem),
+        ),
+        (
+            t("Предыдущая вкладка", "Previous tab"),
+            Box::new(pane::ActivatePrevItem),
+        ),
+        (
+            t("Разделить вправо", "Split right"),
+            Box::new(pane::SplitRight),
+        ),
+        (t("Разделить вниз", "Split down"), Box::new(pane::SplitDown)),
+        (t("Отменить", "Undo"), Box::new(editor::Undo)),
+        (t("Повторить", "Redo"), Box::new(editor::Redo)),
+        (t("Выделить всё", "Select all"), Box::new(editor::SelectAll)),
+        (t("Найти", "Find"), Box::new(editor::Find)),
+        (
+            t("Найти и заменить", "Find and replace"),
+            Box::new(editor::FindAndReplace),
+        ),
+        (t("Дерево файлов", "File tree"), Box::new(FocusFileTree)),
+        (
+            t("Обновить дерево файлов", "Refresh file tree"),
+            Box::new(RefreshFileTree),
+        ),
+        (t("Настройки", "Settings"), Box::new(OpenSettings)),
+        (
+            t("Открыть settings.toml", "Open settings.toml"),
+            Box::new(OpenSettingsFile),
+        ),
+        (t("Терминал", "Terminal"), Box::new(ToggleTerminal)),
+        (t("Новый терминал", "New terminal"), Box::new(NewTerminal)),
+        (t("Сменить тему", "Toggle theme"), Box::new(ToggleTheme)),
+        (t("О ReiCod", "About ReiCod"), Box::new(About)),
+        (t("Документация", "Documentation"), Box::new(OpenDocs)),
+        (
+            t("Сообщить об ошибке", "Report a bug"),
+            Box::new(ReportIssue),
+        ),
+        (t("Выход", "Quit"), Box::new(Quit)),
     ]
 }
 
@@ -204,9 +239,14 @@ impl Workspace {
                         if crate::settings::is_settings_file(path, cx) {
                             crate::settings::reload(cx);
                         }
-                        format!("Сохранено: {}", path.display()).into()
+                        {
+                            let path = path.display();
+                            crate::tr!("Сохранено: {path}", "Saved {path}").into()
+                        }
                     }
-                    EditorEvent::SaveFailed(err) => format!("Ошибка сохранения: {err}").into(),
+                    EditorEvent::SaveFailed(err) => {
+                        crate::tr!("Ошибка сохранения: {err}", "Couldn't save: {err}").into()
+                    }
                 });
                 cx.notify();
             }
@@ -256,12 +296,22 @@ impl Workspace {
         let dirty = self.dirty_editors(cx);
         let answer = window.prompt(
             PromptLevel::Warning,
-            &format!(
-                "Несохранённых файлов: {}. Сохранить перед закрытием?",
-                dirty.len()
-            ),
-            Some("Если не сохранить, изменения будут потеряны."),
-            &["Сохранить все", "Не сохранять", "Отмена"],
+            &{
+                let n = dirty.len();
+                crate::tr!(
+                    "Несохранённых файлов: {n}. Сохранить перед закрытием?",
+                    "{n} unsaved files. Save them before closing?"
+                )
+            },
+            Some(t(
+                "Если не сохранить, изменения будут потеряны.",
+                "Your changes will be lost if you don't save them.",
+            )),
+            &[
+                t("Сохранить все", "Save all"),
+                t("Не сохранять", "Don't save"),
+                t("Отмена", "Cancel"),
+            ],
             cx,
         );
         cx.spawn_in(window, async move |_, cx| {
@@ -292,7 +342,16 @@ impl Workspace {
                 self.file_tree.focus_handle(cx).focus(window, cx);
             }
             Err(err) => {
-                self.message = Some(format!("Не удалось открыть {}: {err}", root.display()).into())
+                self.message = {
+                    let root = root.display();
+                    Some(
+                        crate::tr!(
+                            "Не удалось открыть {root}: {err}",
+                            "Couldn't open {root}: {err}"
+                        )
+                        .into(),
+                    )
+                }
             }
         }
         self.update_title_bar(cx);
@@ -366,7 +425,7 @@ impl Workspace {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Открыть папку".into()),
+            prompt: Some(t("Открыть папку", "Open folder").into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = paths.await else {
@@ -407,7 +466,7 @@ impl Workspace {
 
     pub fn open_settings_in_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = crate::settings::path(cx) else {
-            self.message = Some("Не найдена папка настроек".into());
+            self.message = Some(t("Не найдена папка настроек", "Settings folder not found").into());
             cx.notify();
             return;
         };
@@ -453,21 +512,34 @@ impl Workspace {
                 left = left.child(relative.display().to_string());
             }
             if editor.is_dirty() {
-                left = left.child(div().text_color(theme.text_accent).child("● изменён"));
+                left = left.child(
+                    div()
+                        .text_color(theme.text_accent)
+                        .child(t("● изменён", "● modified")),
+                );
             }
 
             let (line, col) = state.cursor_point();
             let selected = state.selection().range().len();
-            let mut position = format!("Стр {}, Кол {}", line + 1, col + 1);
+            let (line, col) = (line + 1, col + 1);
+            let mut position = crate::tr!("Стр {line}, Кол {col}", "Ln {line}, Col {col}");
             if selected > 0 {
-                position.push_str(&format!(" (выделено {selected})"));
+                position.push_str(&crate::tr!(
+                    " (выделено {selected})",
+                    " ({selected} selected)"
+                ));
             }
             let line_ending = match state.buffer().line_ending() {
                 LineEnding::Lf => "LF",
                 LineEnding::CrLf => "CRLF",
             };
             right = right.child(position).child(line_ending).child("UTF-8");
-            right = right.child(editor.language_name().unwrap_or("Текст").to_owned());
+            right = right.child(
+                editor
+                    .language_name()
+                    .unwrap_or(t("Текст", "Plain text"))
+                    .to_owned(),
+            );
         }
         for error in crate::settings::errors(cx) {
             left = left.child(div().text_color(theme.error).child(error.clone()));
@@ -578,19 +650,16 @@ impl Workspace {
                     .and_then(|f| {
                         window.highest_precedence_binding_for_action_in(action.as_ref(), f)
                     })
-                    .map(|binding| {
-                        let os = cx.platform_info().os;
-                        binding
-                            .keystrokes()
-                            .iter()
-                            .map(|k| k.display(os).to_string())
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                            .into()
-                    }),
+                    .map(|binding| crate::keymap::binding_label(&binding).into()),
             })
             .collect();
-        self.show_modal("Команда…", items, ModalKind::Commands(actions), window, cx);
+        self.show_modal(
+            t("Команда…", "Command…"),
+            items,
+            ModalKind::Commands(actions),
+            window,
+            cx,
+        );
     }
 
     fn toggle_file_finder(
@@ -610,7 +679,13 @@ impl Workspace {
             return;
         }
         let Some(root) = self.file_tree.read(cx).root_path() else {
-            self.message = Some("Сначала откройте папку (Ctrl+O)".into());
+            self.message = Some(
+                t(
+                    "Сначала откройте папку (Ctrl+O)",
+                    "Open a folder first (Ctrl+O)",
+                )
+                .into(),
+            );
             cx.notify();
             return;
         };
@@ -630,7 +705,7 @@ impl Workspace {
                     })
                     .collect();
                 this.show_modal(
-                    "Имя файла…",
+                    t("Имя файла…", "File name…"),
                     items,
                     ModalKind::Files { root, files },
                     window,
@@ -639,6 +714,42 @@ impl Workspace {
             });
         })
         .detach();
+    }
+
+    fn about(&mut self, _: &About, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(workspace) = window.window_handle().downcast::<Workspace>() {
+            crate::settings_window::open_page(
+                workspace,
+                Some(crate::settings_window::ABOUT_PAGE),
+                cx,
+            );
+        }
+    }
+
+    fn open_docs(&mut self, _: &OpenDocs, _: &mut Window, cx: &mut Context<Self>) {
+        let docs = if crate::i18n::is_ru() {
+            "/blob/main/docs/ru/README.md"
+        } else {
+            "#readme"
+        };
+        cx.open_url(&format!("{REPO_URL}{docs}"));
+    }
+
+    fn open_keymap_docs(&mut self, _: &OpenKeymapDocs, _: &mut Window, cx: &mut Context<Self>) {
+        let docs = if crate::i18n::is_ru() {
+            "docs/ru/keymap.md"
+        } else {
+            "docs/keymap.md"
+        };
+        cx.open_url(&format!("{REPO_URL}/blob/main/{docs}"));
+    }
+
+    fn open_changelog(&mut self, _: &OpenChangelog, _: &mut Window, cx: &mut Context<Self>) {
+        cx.open_url(&format!("{REPO_URL}/blob/main/CHANGELOG.md"));
+    }
+
+    fn report_issue(&mut self, _: &ReportIssue, _: &mut Window, cx: &mut Context<Self>) {
+        cx.open_url(&format!("{REPO_URL}/issues/new"));
     }
 
     fn toggle_terminal(&mut self, _: &ToggleTerminal, window: &mut Window, cx: &mut Context<Self>) {
@@ -732,6 +843,11 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_file_finder))
             .on_action(cx.listener(Self::toggle_terminal))
             .on_action(cx.listener(Self::new_terminal))
+            .on_action(cx.listener(Self::about))
+            .on_action(cx.listener(Self::open_docs))
+            .on_action(cx.listener(Self::open_keymap_docs))
+            .on_action(cx.listener(Self::open_changelog))
+            .on_action(cx.listener(Self::report_issue))
             .relative()
             .size_full()
             .flex()

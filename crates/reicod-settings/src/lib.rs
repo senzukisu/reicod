@@ -30,6 +30,8 @@ pub enum ThemeMode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UiSettings {
+    /// Interface language, "ru" or "en". `None` follows the system.
+    pub language: Option<String>,
     /// `None` means the system UI font.
     pub font_family: Option<String>,
     pub font_size: f32,
@@ -184,6 +186,7 @@ impl Default for Settings {
 impl Default for UiSettings {
     fn default() -> Self {
         Self {
+            language: None,
             font_family: None,
             font_size: 13.0,
         }
@@ -362,6 +365,7 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 # theme = "dark"            # dark | light
 
 [ui]
+# language = "ru"           # ru | en, по умолчанию как в системе
 # font_family = "Segoe UI"
 # font_size = 13
 

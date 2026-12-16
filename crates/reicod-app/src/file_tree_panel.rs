@@ -1,5 +1,6 @@
 //! File tree sidebar. Emits `OpenFile`; the workspace decides what to do with it.
 
+use crate::i18n::t;
 use std::path::{Path, PathBuf};
 
 use gpui::{
@@ -239,7 +240,7 @@ impl Render for FileTreePanel {
         let theme = theme(cx);
         let header = self
             .root_name()
-            .unwrap_or_else(|| "Папка не открыта".into());
+            .unwrap_or_else(|| t("Папка не открыта", "No folder open").into());
 
         div()
             .key_context(KEY_CONTEXT)

@@ -46,14 +46,9 @@ fn c(hex: u32) -> Hsla {
     rgb(hex).into()
 }
 
+/// Bundled with the app (see `reicod-app/src/fonts.rs`), so it's the same everywhere.
 fn default_buffer_font() -> &'static str {
-    if cfg!(target_os = "windows") {
-        "Consolas"
-    } else if cfg!(target_os = "macos") {
-        "Menlo"
-    } else {
-        "DejaVu Sans Mono"
-    }
+    "JetBrains Mono"
 }
 
 fn default_ui_font() -> &'static str {

@@ -247,3 +247,78 @@ pub fn bind_keys(cx: &mut App) {
         .collect();
     cx.bind_keys(loaded);
 }
+
+/// "Ctrl+Shift+P", "Ctrl+K Ctrl+T": how a binding is written in menus and docs.
+/// Uses the binding as written, not GPUI's layout-mapped display, which on a
+/// Russian layout turns `Ctrl+,` into `ctrl-shift-.`.
+pub fn binding_label(binding: &KeyBinding) -> String {
+    binding
+        .keystrokes()
+        .iter()
+        .map(|k| keystroke_label(k.inner()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn keystroke_label(k: &gpui::Keystroke) -> String {
+    let m = k.modifiers;
+    let mut parts: Vec<String> = Vec::new();
+    if m.control {
+        parts.push("Ctrl".into());
+    }
+    if m.platform {
+        parts.push(
+            if cfg!(target_os = "macos") {
+                "Cmd"
+            } else {
+                "Win"
+            }
+            .into(),
+        );
+    }
+    if m.alt {
+        parts.push("Alt".into());
+    }
+    if m.shift {
+        parts.push("Shift".into());
+    }
+    let key = match k.key.as_str() {
+        "enter" => "Enter".to_owned(),
+        "escape" => "Esc".to_owned(),
+        "backspace" => "Backspace".to_owned(),
+        "delete" => "Delete".to_owned(),
+        "tab" => "Tab".to_owned(),
+        "space" => "Space".to_owned(),
+        "pageup" => "PageUp".to_owned(),
+        "pagedown" => "PageDown".to_owned(),
+        "home" => "Home".to_owned(),
+        "end" => "End".to_owned(),
+        "up" => "↑".to_owned(),
+        "down" => "↓".to_owned(),
+        "left" => "←".to_owned(),
+        "right" => "→".to_owned(),
+        key => key.to_uppercase(),
+    };
+    parts.push(key);
+    parts.join("+")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels() {
+        fn label(keys: &'static str) -> String {
+            keys.split(' ')
+                .map(|k| keystroke_label(&gpui::Keystroke::parse(k).unwrap()))
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+        assert_eq!(label("ctrl-,"), "Ctrl+,");
+        assert_eq!(label("ctrl-shift-p"), "Ctrl+Shift+P");
+        assert_eq!(label("ctrl-k ctrl-t"), "Ctrl+K Ctrl+T");
+        assert_eq!(label("shift-f3"), "Shift+F3");
+        assert_eq!(label("ctrl-`"), "Ctrl+`");
+    }
+}

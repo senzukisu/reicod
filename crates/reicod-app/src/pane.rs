@@ -1,5 +1,6 @@
 //! A pane: a row of tabs and the active editor. Splits are made of panes.
 
+use crate::i18n::t;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -263,7 +264,7 @@ impl Pane {
         let title: SharedString = editor
             .path()
             .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-            .unwrap_or_else(|| "без имени".into())
+            .unwrap_or_else(|| t("без имени", "untitled").into())
             .into();
         let dirty = editor.is_dirty();
         let active = ix == self.active;
@@ -385,11 +386,11 @@ impl Pane {
                     .text_color(theme.text_muted)
                     .child("ReiCod"),
             )
-            .child(hint("Ctrl+P", "Открыть файл"))
-            .child(hint("Ctrl+Shift+P", "Все команды"))
-            .child(hint("Ctrl+O", "Открыть папку"))
-            .child(hint("Ctrl+`", "Терминал"))
-            .child(hint("Ctrl+,", "Настройки"))
+            .child(hint("Ctrl+P", t("Открыть файл", "Open file")))
+            .child(hint("Ctrl+Shift+P", t("Все команды", "All commands")))
+            .child(hint("Ctrl+O", t("Открыть папку", "Open folder")))
+            .child(hint("Ctrl+`", t("Терминал", "Terminal")))
+            .child(hint("Ctrl+,", t("Настройки", "Settings")))
     }
 }
 
@@ -402,12 +403,22 @@ pub fn confirm_close(item: &Entity<EditorView>, window: &mut Window, cx: &mut Ap
         .read(cx)
         .path()
         .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-        .unwrap_or_else(|| "без имени".into());
+        .unwrap_or_else(|| t("без имени", "untitled").into());
     let answer = window.prompt(
         PromptLevel::Warning,
-        &format!("Сохранить изменения в «{name}»?"),
-        Some("Если не сохранить, изменения будут потеряны."),
-        &["Сохранить", "Не сохранять", "Отмена"],
+        &crate::tr!(
+            "Сохранить изменения в «{name}»?",
+            "Save changes to \"{name}\"?"
+        ),
+        Some(t(
+            "Если не сохранить, изменения будут потеряны.",
+            "Your changes will be lost if you don't save them.",
+        )),
+        &[
+            t("Сохранить", "Save"),
+            t("Не сохранять", "Don't save"),
+            t("Отмена", "Cancel"),
+        ],
         cx,
     );
     let item = item.clone();

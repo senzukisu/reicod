@@ -1,6 +1,7 @@
 //! Settings window, laid out like Zed's: searchable page tree on the left,
 //! sections of rows on the right. Every control writes straight to settings.toml.
 
+use crate::i18n::t;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -20,16 +21,31 @@ use crate::settings;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::title_bar;
 use crate::workspace::Workspace;
+use crate::VERSION;
 
 struct OpenSettingsWindow(WindowHandle<SettingsWindow>);
 
 impl Global for OpenSettingsWindow {}
 
+/// Index of the About page.
+pub const ABOUT_PAGE: usize = 7;
+const PAGE_COUNT: usize = 8;
+
 pub fn open(workspace: WindowHandle<Workspace>, cx: &mut App) {
+    open_page(workspace, None, cx);
+}
+
+/// Opens the settings window (or brings it forward) on `page`.
+pub fn open_page(workspace: WindowHandle<Workspace>, page: Option<usize>, cx: &mut App) {
     if let Some(OpenSettingsWindow(handle)) = cx.try_global::<OpenSettingsWindow>() {
         let handle = *handle;
         if handle
-            .update(cx, |_, window, _| window.activate_window())
+            .update(cx, |this, window, cx| {
+                if let Some(page) = page {
+                    this.go_to(page, None, cx);
+                }
+                window.activate_window();
+            })
             .is_ok()
         {
             return;
@@ -40,7 +56,7 @@ pub fn open(workspace: WindowHandle<Workspace>, cx: &mut App) {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
-            title: Some("Настройки — ReiCod".into()),
+            title: Some(t("Настройки — ReiCod", "Settings — ReiCod").into()),
             appears_transparent: true,
             ..Default::default()
         }),
@@ -48,7 +64,14 @@ pub fn open(workspace: WindowHandle<Workspace>, cx: &mut App) {
         ..Default::default()
     };
     let window = cx.open_window(options, move |window, cx| {
-        cx.new(|cx| SettingsWindow::new(workspace, window, cx))
+        cx.new(|cx| {
+            let mut this = SettingsWindow::new(workspace, window, cx);
+            if let Some(page) = page {
+                this.page = page;
+                this.expanded[page] = true;
+            }
+            this
+        })
     });
     cx.spawn(async move |cx| {
         let handle = window.await?;
@@ -60,6 +83,8 @@ pub fn open(workspace: WindowHandle<Workspace>, cx: &mut App) {
 
 /// A page of the nav tree.
 struct Page {
+    /// Shown under the title, for pages that aren't just rows (About).
+    hero: Option<AnyElement>,
     title: &'static str,
     sections: Vec<Section>,
 }
@@ -99,6 +124,7 @@ impl Row {
 enum FontTarget {
     Ui,
     Editor,
+    Terminal,
 }
 
 impl FontTarget {
@@ -106,6 +132,7 @@ impl FontTarget {
         match self {
             FontTarget::Ui => ["ui", "font_family"],
             FontTarget::Editor => ["editor", "font_family"],
+            FontTarget::Terminal => ["terminal", "font_family"],
         }
     }
 }
@@ -129,7 +156,7 @@ impl SettingsWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = cx.new(|cx| TextInput::new("Поиск настроек…", cx));
+        let search = cx.new(|cx| TextInput::new(t("Поиск настроек…", "Search settings…"), cx));
         let subscription = cx.subscribe(&search, |this, _, _: &TextInputEvent, cx| {
             this.open_dropdown = None;
             this.content_scroll.set_offset(Default::default());
@@ -152,7 +179,11 @@ impl SettingsWindow {
             workspace,
             search,
             page: 0,
-            expanded: vec![true, false, false, false, false],
+            expanded: {
+                let mut expanded = vec![false; PAGE_COUNT];
+                expanded[0] = true;
+                expanded
+            },
             open_dropdown: None,
             fonts,
             fonts_scroll: UniformListScrollHandle::new(),
@@ -191,8 +222,11 @@ impl SettingsWindow {
             self.appearance_page(s, cx),
             self.editor_page(s, cx),
             self.languages_page(s, cx),
+            self.terminal_page(s, cx),
+            self.keymap_page(cx),
             self.extensions_page(cx),
             self.ai_page(s, cx),
+            self.about_page(cx),
         ]
     }
 
@@ -202,32 +236,64 @@ impl SettingsWindow {
             ThemeMode::Light => "light",
         };
         let themes = vec![
-            ("dark".into(), "Тёмная".into()),
-            ("light".into(), "Светлая".into()),
+            ("dark".into(), t("Тёмная", "Dark").into()),
+            ("light".into(), t("Светлая", "Light").into()),
+        ];
+        let language = s.ui.language.clone().unwrap_or_default();
+        let languages = vec![
+            ("".into(), t("Как в системе", "System").into()),
+            ("ru".into(), "Русский".into()),
+            ("en".into(), "English".into()),
         ];
         Page {
-            title: "Внешний вид",
+            hero: None,
+            title: t("Внешний вид", "Appearance"),
             sections: vec![
                 Section {
-                    title: "Тема".into(),
+                    title: t("Тема", "Theme").into(),
                     rows: vec![Row::new(
-                        "Тема",
+                        t("Тема", "Theme"),
                         self.dropdown("theme", current, themes, cx, |value, cx| {
                             settings::update(cx, |f| f.set(&["theme"], value.as_ref()))
                         }),
                     )
-                    .description("Оформление интерфейса и редактора.")],
+                    .description(t(
+                        "Оформление интерфейса и редактора.",
+                        "Colors of the interface and the editor.",
+                    ))],
                 },
                 Section {
-                    title: "Шрифт интерфейса".into(),
+                    title: t("Язык", "Language").into(),
+                    rows: vec![Row::new(
+                        t("Язык интерфейса", "Interface language"),
+                        self.dropdown("ui-language", &language, languages, cx, |value, cx| {
+                            settings::update(cx, |f| {
+                                if value.is_empty() {
+                                    f.remove(&["ui", "language"]);
+                                } else {
+                                    f.set(&["ui", "language"], value.as_ref());
+                                }
+                            })
+                        }),
+                    )
+                    .description(t(
+                        "Меню, окна и сообщения. Документация есть на обоих языках.",
+                        "Menus, windows and messages. The docs come in both languages.",
+                    ))],
+                },
+                Section {
+                    title: t("Шрифт интерфейса", "Interface font").into(),
                     rows: vec![
                         Row::new(
-                            "Шрифт",
+                            t("Шрифт", "Font"),
                             self.font_dropdown(FontTarget::Ui, &s.ui.font_family, cx),
                         )
-                        .description("Меню, панели и строка состояния."),
+                        .description(t(
+                            "Меню, панели и строка состояния.",
+                            "Menus, panels and the status bar.",
+                        )),
                         Row::new(
-                            "Размер",
+                            t("Размер", "Size"),
                             float_stepper(
                                 "ui-size",
                                 s.ui.font_size,
@@ -245,20 +311,24 @@ impl SettingsWindow {
 
     fn editor_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
         Page {
-            title: "Редактор",
+            hero: None,
+            title: t("Редактор", "Editor"),
             sections: vec![
                 Section {
-                    title: "Шрифт".into(),
+                    title: t("Шрифт", "Font").into(),
                     rows: vec![
                         Row::new(
-                            "Шрифт",
+                            t("Шрифт", "Font"),
                             self.font_dropdown(FontTarget::Editor, &s.editor.font_family, cx),
                         )
                         .description(
-                            "Лучше моноширинный: Consolas, Cascadia Code, JetBrains Mono.",
+                            t(
+                                "Лучше моноширинный. По умолчанию встроенный JetBrains Mono.",
+                                "A monospaced font works best. JetBrains Mono is built in and used by default.",
+                            ),
                         ),
                         Row::new(
-                            "Размер",
+                            t("Размер", "Size"),
                             float_stepper(
                                 "editor-size",
                                 s.editor.font_size,
@@ -269,7 +339,7 @@ impl SettingsWindow {
                             ),
                         ),
                         Row::new(
-                            "Межстрочный интервал",
+                            t("Межстрочный интервал", "Line height"),
                             float_stepper(
                                 "line-height",
                                 s.editor.line_height,
@@ -279,13 +349,13 @@ impl SettingsWindow {
                                 cx,
                             ),
                         )
-                        .description("Во сколько раз строка выше размера шрифта."),
+                        .description(t("Во сколько раз строка выше размера шрифта.", "Line height as a multiple of the font size.")),
                     ],
                 },
                 Section {
-                    title: "Отступы".into(),
+                    title: t("Отступы", "Indentation").into(),
                     rows: vec![Row::new(
-                        "Ширина табуляции",
+                        t("Ширина табуляции", "Tab size"),
                         int_stepper(
                             "tab-size".into(),
                             s.editor.tab_size,
@@ -294,7 +364,10 @@ impl SettingsWindow {
                         ),
                     )
                     .description(
-                        "Сколько пробелов вставляет Tab. Можно задать отдельно для языка.",
+                        t(
+                            "Сколько пробелов вставляет Tab. Можно задать отдельно для языка.",
+                            "How many spaces Tab inserts. Can be set per language.",
+                        ),
                     )],
                 },
             ],
@@ -330,20 +403,20 @@ impl SettingsWindow {
                     .collect::<Vec<_>>()
                     .join("  ");
                 let tab_note = if language.tab_size.is_none() {
-                    "Как в редакторе."
+                    t("Как в редакторе.", "Same as the editor.")
                 } else {
-                    "Своя для этого языка."
+                    t("Своя для этого языка.", "Set for this language.")
                 };
                 let path = |key: &str| vec!["languages".to_owned(), name.clone(), key.to_owned()];
                 Section {
                     title: if user {
-                        format!("{name} · свой").into()
+                        crate::tr!("{name} · свой", "{name} · custom").into()
                     } else {
                         name.clone().into()
                     },
                     rows: vec![
                         Row::new(
-                            "Подсветка",
+                            t("Подсветка", "Highlighting"),
                             toggle(
                                 format!("enabled-{name}").into(),
                                 language.enabled,
@@ -351,12 +424,9 @@ impl SettingsWindow {
                                 cx,
                             ),
                         )
-                        .description("Если выключить, файлы открываются как обычный текст."),
-                        Row::new("Файлы", div()).description(format!(
-                            "{files}. Свои добавляются через path_suffixes в settings.toml."
-                        )),
+                        .description(crate::tr!("Файлы: {files}", "Files: {files}")),
                         Row::new(
-                            "Ширина табуляции",
+                            t("Ширина табуляции", "Tab size"),
                             int_stepper(
                                 format!("tab-{name}").into(),
                                 s.tab_size(Some(&name)),
@@ -370,7 +440,8 @@ impl SettingsWindow {
             })
             .collect();
         Page {
-            title: "Языки",
+            hero: None,
+            title: t("Языки", "Languages"),
             sections,
         }
     }
@@ -382,14 +453,15 @@ impl SettingsWindow {
             let shown = dir.display().to_string();
             folder.push(
                 Row::new(
-                    "Папка языков",
-                    button("open-dir", "Открыть", &theme).on_click(move |_, _, cx| {
+                    t("Папка языков", "Languages folder"),
+                    button("open-dir", t("Открыть", "Open"), &theme).on_click(move |_, _, cx| {
                         let _ = std::fs::create_dir_all(&dir);
                         cx.open_with_system(&dir);
                     }),
                 )
-                .description(format!(
-                    "{shown}. Язык — папка с config.toml и highlights.scm."
+                .description(crate::tr!(
+                    "{shown}. Язык — папка с config.toml и highlights.scm.",
+                    "{shown}. A language is a folder with config.toml and highlights.scm."
                 )),
             );
         }
@@ -398,33 +470,50 @@ impl SettingsWindow {
             .languages()
             .filter(|l| l.dir.is_some())
             .map(|l| {
-                Row::new(l.name().to_owned(), div()).description(format!(
-                    "грамматика {}, файлы: {}",
-                    l.config.grammar,
-                    l.config.path_suffixes.join(", ")
+                let grammar = &l.config.grammar;
+                let files = l.config.path_suffixes.join(", ");
+                Row::new(l.name().to_owned(), div()).description(crate::tr!(
+                    "грамматика {grammar}, файлы: {files}",
+                    "grammar {grammar}, files: {files}"
                 ))
             })
             .collect();
         if installed.is_empty() {
-            installed.push(Row::new("Пока пусто", div()).description(
+            installed.push(Row::new(t("Пока пусто", "Nothing yet"), div()).description(t(
                 "Пример config.toml: name = \"RON\", grammar = \"rust\", path_suffixes = [\"ron\"]. \
-                 Загрузка новых грамматик в WASM появится позже.",
-            ));
+                 Загрузка новых грамматик и тем появится в 0.6–0.8.",
+                "Example config.toml: name = \"RON\", grammar = \"rust\", path_suffixes = [\"ron\"]. \
+                 Installing new grammars and themes comes in 0.6–0.8.",
+            )));
         }
         for error in settings::errors(cx) {
-            installed.push(Row::new("Ошибка", div()).description(error.clone()));
+            installed.push(Row::new(t("Ошибка", "Error"), div()).description(error.clone()));
         }
 
         Page {
-            title: "Расширения",
+            hero: None,
+            title: t("Расширения", "Extensions"),
             sections: vec![
                 Section {
-                    title: "Свои языки".into(),
+                    title: t("Свои языки", "Custom languages").into(),
                     rows: folder,
                 },
                 Section {
-                    title: "Установленные".into(),
+                    title: t("Установленные", "Installed").into(),
                     rows: installed,
+                },
+                Section {
+                    title: t("Скоро", "Coming soon").into(),
+                    rows: vec![
+                        Row::new(t("Свои темы", "Custom themes"), div()).description(t(
+                            "Цвета интерфейса и подсветки в файле .toml, с горячей перезагрузкой. Версия 0.6.",
+                            "Interface and syntax colors in a .toml file, reloaded live. Version 0.6.",
+                        )),
+                        Row::new(t("Каталог расширений", "Extension gallery"), div()).description(t(
+                            "Языки, темы и команды в WASM, установка из окна настроек. Версия 0.8.",
+                            "Languages, themes and commands in WASM, installed from this window. Version 0.8.",
+                        )),
+                    ],
                 },
             ],
         }
@@ -448,12 +537,15 @@ impl SettingsWindow {
                     .collect();
             general.push(
                 Row::new(
-                    "Основной агент",
+                    t("Основной агент", "Default agent"),
                     self.dropdown("default-agent", &default, names, cx, |value, cx| {
                         settings::update(cx, |f| f.set(&["ai", "default_agent"], value.as_ref()))
                     }),
                 )
-                .description("Будет отвечать в панели агента (появится в 0.7)."),
+                .description(t(
+                    "Будет отвечать в панели агента (появится в 0.7).",
+                    "Answers in the agent panel (coming in 0.7).",
+                )),
             );
         }
         let providers = Provider::ALL
@@ -462,7 +554,7 @@ impl SettingsWindow {
             .collect();
         general.push(
             Row::new(
-                "Добавить агента",
+                t("Добавить агента", "Add agent"),
                 self.dropdown("add-agent", "", providers, cx, |value, cx| {
                     if let Some(provider) = Provider::ALL
                         .into_iter()
@@ -472,49 +564,71 @@ impl SettingsWindow {
                     }
                 }),
             )
-            .description(
+            .description(t(
                 "Anthropic, OpenAI, совместимый сервер, Ollama или локальный агент по ACP.",
-            ),
+                "Anthropic, OpenAI, a compatible server, Ollama or a local ACP agent.",
+            )),
         );
 
         let mut sections = vec![Section {
-            title: "Агенты".into(),
+            title: t("Агенты", "Agents").into(),
             rows: general,
         }];
         for (ix, agent) in s.ai.agents.iter().enumerate() {
-            let mut rows = vec![Row::new("Провайдер", muted(agent.provider.label().into()))];
+            let mut rows = vec![Row::new(
+                t("Провайдер", "Provider"),
+                muted(agent.provider.label().into()),
+            )];
             if let Some(model) = &agent.model {
-                rows.push(Row::new("Модель", muted(model.clone())));
+                rows.push(Row::new(t("Модель", "Model"), muted(model.clone())));
             }
             if let Some(endpoint) = &agent.endpoint {
-                rows.push(Row::new("Адрес", muted(endpoint.clone())));
+                rows.push(Row::new(t("Адрес", "Endpoint"), muted(endpoint.clone())));
             }
             if let Some(command) = &agent.command {
                 let line = std::iter::once(command.clone())
                     .chain(agent.args.clone())
                     .collect::<Vec<_>>();
-                rows.push(Row::new("Команда", muted(line.join(" "))));
+                rows.push(Row::new(t("Команда", "Command"), muted(line.join(" "))));
             }
             let var = agent.api_key_env.clone().unwrap_or_default();
             match Settings::agent_key_status(agent) {
                 KeyStatus::NotNeeded => {}
                 KeyStatus::Found => rows.push(
-                    Row::new("Ключ", div().text_color(theme.text_accent).child("найден"))
-                        .description(format!("Из переменной окружения {var}.")),
+                    Row::new(
+                        t("Ключ", "Key"),
+                        div()
+                            .text_color(theme.text_accent)
+                            .child(t("найден", "found")),
+                    )
+                    .description(crate::tr!(
+                        "Из переменной окружения {var}.",
+                        "From the {var} environment variable."
+                    )),
                 ),
                 KeyStatus::Missing => rows.push(
-                    Row::new("Ключ", div().text_color(theme.error).child("не задан")).description(
-                        format!("Задай переменную окружения {var} и перезапусти ReiCod."),
-                    ),
+                    Row::new(
+                        t("Ключ", "Key"),
+                        div()
+                            .text_color(theme.error)
+                            .child(t("не задан", "not set")),
+                    )
+                    .description(crate::tr!(
+                        "Задай переменную окружения {var} и перезапусти ReiCod.",
+                        "Set the {var} environment variable and restart ReiCod."
+                    )),
                 ),
             }
             rows.push(
                 Row::new(
-                    "Удалить агента",
-                    button(format!("remove-{ix}"), "Удалить", &theme)
+                    t("Удалить агента", "Remove agent"),
+                    button(format!("remove-{ix}"), t("Удалить", "Remove"), &theme)
                         .on_click(move |_, _, cx| settings::update(cx, |f| f.remove_agent(ix))),
                 )
-                .description("Модель, адрес и команду пока меняют в settings.toml."),
+                .description(t(
+                    "Модель, адрес и команду пока меняют в settings.toml.",
+                    "Model, endpoint and command are edited in settings.toml for now.",
+                )),
             );
             sections.push(Section {
                 title: agent.name.clone().into(),
@@ -522,8 +636,293 @@ impl SettingsWindow {
             });
         }
         Page {
-            title: "ИИ-агенты",
+            hero: None,
+            title: t("ИИ-агенты", "AI agents"),
             sections,
+        }
+    }
+
+    fn terminal_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
+        let (default_program, _) = reicod_terminal::default_shell();
+        let mut shells: Vec<(SharedString, SharedString)> = vec![(
+            "".into(),
+            crate::tr!(
+                "По умолчанию ({default_program})",
+                "Default ({default_program})"
+            )
+            .into(),
+        )];
+        for (program, label) in available_shells() {
+            shells.push((program.into(), label.into()));
+        }
+        let current = s.terminal.shell.clone().unwrap_or_default();
+        Page {
+            hero: None,
+            title: t("Терминал", "Terminal"),
+            sections: vec![
+                Section {
+                    title: t("Оболочка", "Shell").into(),
+                    rows: vec![Row::new(
+                        t("Программа", "Program"),
+                        self.dropdown("terminal-shell", &current, shells, cx, |value, cx| {
+                            settings::update(cx, |f| {
+                                if value.is_empty() {
+                                    f.remove(&["terminal", "shell"]);
+                                    f.remove(&["terminal", "args"]);
+                                    return;
+                                }
+                                f.set(&["terminal", "shell"], value.as_ref());
+                                let args: &[&str] = match value.as_ref() {
+                                    "powershell.exe" | "pwsh.exe" => &["-NoLogo"],
+                                    v if v.ends_with("bash.exe") => &["--login", "-i"],
+                                    _ => &[],
+                                };
+                                if args.is_empty() {
+                                    f.remove(&["terminal", "args"]);
+                                } else {
+                                    f.set(
+                                        &["terminal", "args"],
+                                        args.iter().copied().collect::<toml_edit::Array>(),
+                                    );
+                                }
+                            })
+                        }),
+                    )
+                    .description(t(
+                        "Новые терминалы (Ctrl+`) запускают эту программу в папке проекта.",
+                        "New terminals (Ctrl+`) run this program in the project folder.",
+                    ))],
+                },
+                Section {
+                    title: t("Шрифт", "Font").into(),
+                    rows: vec![
+                        Row::new(
+                            t("Шрифт", "Font"),
+                            self.font_dropdown(FontTarget::Terminal, &s.terminal.font_family, cx),
+                        )
+                        .description(t(
+                            "По умолчанию как в редакторе.",
+                            "Same as the editor by default.",
+                        )),
+                        Row::new(
+                            t("Размер", "Size"),
+                            float_stepper(
+                                "terminal-size",
+                                s.terminal.font_size.unwrap_or(s.editor.font_size),
+                                1.0,
+                                FONT_SIZE_RANGE,
+                                &["terminal", "font_size"],
+                                cx,
+                            ),
+                        ),
+                    ],
+                },
+            ],
+        }
+    }
+
+    fn keymap_page(&self, cx: &mut Context<Self>) -> Page {
+        let theme = theme(cx).clone();
+        let keymap = cx.key_bindings();
+        let keymap = keymap.borrow();
+        let rows = crate::workspace::commands()
+            .into_iter()
+            .map(|(name, action)| {
+                let keys = keymap
+                    .bindings_for_action(action.as_ref())
+                    .last()
+                    .map(crate::keymap::binding_label)
+                    .unwrap_or_else(|| "—".into());
+                Row::new(name, kbd_owned(keys, &theme))
+            })
+            .collect();
+        Page {
+            hero: None,
+            title: t("Горячие клавиши", "Keyboard shortcuts"),
+            sections: vec![
+                Section {
+                    title: t("Команды", "Commands").into(),
+                    rows,
+                },
+                Section {
+                    title: t("Свои клавиши", "Custom keys").into(),
+                    rows: vec![Row::new(
+                        t("Полный список", "Full list"),
+                        button("keymap-docs", t("Открыть", "Open"), &theme).on_click(|_, _, cx| {
+                            let docs = if crate::i18n::is_ru() { "docs/ru/keymap.md" } else { "docs/keymap.md" };
+                            cx.open_url(&format!("{}/blob/main/{docs}", crate::workspace::REPO_URL));
+                        }),
+                    )
+                    .description(t(
+                        "Все команды есть в палитре (Ctrl+Shift+P). Переназначать клавиши можно будет в keymap.toml.",
+                        "Every command is in the palette (Ctrl+Shift+P). Remapping keys via keymap.toml is coming.",
+                    ))],
+                },
+            ],
+        }
+    }
+
+    fn about_page(&self, cx: &mut Context<Self>) -> Page {
+        let theme = theme(cx).clone();
+        let repo = crate::workspace::REPO_URL;
+        let link = |id: &'static str, label: &'static str, url: String| {
+            button(id, label, &theme).on_click(move |_, _, cx| cx.open_url(&url))
+        };
+        let open_dir = |id: &'static str, dir: Option<std::path::PathBuf>| {
+            button(id, t("Открыть", "Open"), &theme).on_click(move |_, _, cx| {
+                if let Some(dir) = &dir {
+                    let _ = std::fs::create_dir_all(dir);
+                    cx.open_with_system(dir);
+                }
+            })
+        };
+
+        let icon = gpui::img(std::sync::Arc::new(gpui::Image::from_bytes(
+            gpui::ImageFormat::Png,
+            include_bytes!("../../../assets/icon.png").to_vec(),
+        )))
+        .size(px(88.));
+        let hero = div()
+            .mt_6()
+            .p_6()
+            .flex()
+            .items_center()
+            .gap_6()
+            .rounded_lg()
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.panel_background)
+            .child(icon)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(div().text_2xl().child("ReiCod"))
+                    .child(
+                        div()
+                            .text_color(theme.text_muted)
+                            .child(crate::tr!(
+                                "Версия {VERSION}",
+                                "Version {VERSION}"
+                            )),
+                    )
+                    .child(div().text_sm().text_color(theme.text_muted).child(t(
+                        "Быстрый редактор кода и заметок на Rust. Код и заметки о нём — в одном окне.",
+                        "A fast code and notes editor in Rust. Your code and the notes about it, in one window.",
+                    )))
+                    .child(
+                        div()
+                            .pt_3()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(link("about-github", "GitHub", repo.to_owned()))
+                            .child(link(
+                                "about-changes",
+                                t("Что нового", "What's new"),
+                                format!("{repo}/blob/main/CHANGELOG.md"),
+                            ))
+                            .child(link(
+                                "about-issue",
+                                t("Сообщить об ошибке", "Report a bug"),
+                                format!("{repo}/issues/new"),
+                            )),
+                    ),
+            );
+
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|p| p.to_path_buf()));
+        let data_dir = reicod_settings::config_dir();
+        let shown = |dir: &Option<std::path::PathBuf>| {
+            dir.as_ref()
+                .map(|d| d.display().to_string())
+                .unwrap_or_default()
+        };
+
+        let credit = |name: &'static str, what: &'static str, url: &'static str| {
+            Row::new(name, link(name, t("Сайт", "Website"), url.to_owned())).description(what)
+        };
+
+        Page {
+            hero: Some(hero.into_any_element()),
+            title: t("О ReiCod", "About ReiCod"),
+            sections: vec![
+                Section {
+                    title: t("Программа", "Application").into(),
+                    rows: vec![
+                        Row::new(
+                            t("Обновления", "Updates"),
+                            link(
+                                "about-updates",
+                                t("Проверить", "Check"),
+                                format!("{repo}/releases/latest"),
+                            ),
+                        )
+                        .description(t(
+                            "Новые версии выходят на GitHub вместе с установщиком.",
+                            "New versions are published on GitHub with an installer.",
+                        )),
+                        Row::new(
+                            t("Лицензия", "License"),
+                            div().text_color(theme.text_muted).child("MIT"),
+                        )
+                        .description(t(
+                            "Код открыт, его можно читать, менять и распространять.",
+                            "Open source: read it, change it, share it.",
+                        )),
+                    ],
+                },
+                Section {
+                    title: t("Папки", "Folders").into(),
+                    rows: vec![
+                        Row::new(
+                            t("Программа", "Program"),
+                            open_dir("about-exe", exe_dir.clone()),
+                        )
+                        .description(shown(&exe_dir)),
+                        Row::new(
+                            t("Настройки и данные", "Settings and data"),
+                            open_dir("about-data", data_dir.clone()),
+                        )
+                        .description(shown(&data_dir)),
+                    ],
+                },
+                Section {
+                    title: t("Сделано на", "Built with").into(),
+                    rows: vec![
+                        credit(
+                            "GPUI",
+                            t(
+                                "Интерфейс на видеокарте, из Zed",
+                                "GPU-accelerated UI framework from Zed",
+                            ),
+                            "https://gpui.rs",
+                        ),
+                        credit(
+                            "tree-sitter",
+                            t("Разбор и подсветка кода", "Parsing and highlighting"),
+                            "https://tree-sitter.github.io",
+                        ),
+                        credit(
+                            "alacritty_terminal",
+                            t("Эмуляция терминала", "Terminal emulation"),
+                            "https://github.com/alacritty/alacritty",
+                        ),
+                        credit(
+                            "ropey",
+                            t("Хранение текста", "Text storage"),
+                            "https://github.com/cessen/ropey",
+                        ),
+                        credit(
+                            "JetBrains Mono",
+                            t("Шрифт редактора", "Editor font"),
+                            "https://www.jetbrains.com/lp/mono/",
+                        ),
+                    ],
+                },
+            ],
         }
     }
 
@@ -542,7 +941,7 @@ impl SettingsWindow {
             .iter()
             .find(|(value, _)| value.as_ref() == current)
             .map(|(_, label)| label.clone())
-            .unwrap_or_else(|| "Выбрать…".into());
+            .unwrap_or_else(|| t("Выбрать…", "Choose…").into());
         let on_select = Rc::new(on_select);
 
         let mut list = popover(id, &theme, cx);
@@ -576,15 +975,21 @@ impl SettingsWindow {
         let id = match target {
             FontTarget::Ui => "ui-font",
             FontTarget::Editor => "editor-font",
+            FontTarget::Terminal => "terminal-font",
         };
         let label: SharedString = match current {
             Some(family) => family.clone().into(),
             None => {
                 let default = match target {
                     FontTarget::Ui => Theme::dark().ui_font_family,
-                    FontTarget::Editor => Theme::dark().buffer_font_family,
+                    FontTarget::Editor | FontTarget::Terminal => {
+                        let editor = settings::get(cx).editor.font_family.clone();
+                        editor
+                            .map(SharedString::from)
+                            .unwrap_or(Theme::dark().buffer_font_family)
+                    }
                 };
-                format!("{default} (по умолчанию)").into()
+                crate::tr!("{default} (по умолчанию)", "{default} (default)").into()
             }
         };
         let preview = current.clone().map(SharedString::from);
@@ -601,7 +1006,9 @@ impl SettingsWindow {
                             // row 0 resets to the default font
                             let family = ix.checked_sub(1).map(|i| this.fonts[i].clone());
                             let selected = family.as_deref() == current.as_deref();
-                            let label = family.clone().unwrap_or_else(|| "По умолчанию".into());
+                            let label = family
+                                .clone()
+                                .unwrap_or_else(|| t("По умолчанию", "Default").into());
                             option_row(ix.into(), label, selected, &theme).on_click(cx.listener(
                                 move |this, _, _, cx| {
                                     this.open_dropdown = None;
@@ -673,7 +1080,7 @@ impl SettingsWindow {
                     .items_center()
                     .text_color(theme.text_muted)
                     .window_control_area(WindowControlArea::Drag)
-                    .child("Настройки"),
+                    .child(t("Настройки", "Settings")),
             )
             .child(title_bar::window_buttons(window, cx))
     }
@@ -709,6 +1116,10 @@ impl SettingsWindow {
         let mut nav = div()
             .id("settings-nav")
             .flex_1()
+            .min_h_0()
+            .pt_1()
+            .border_t_1()
+            .border_color(theme.border)
             .overflow_y_scroll()
             .flex()
             .flex_col()
@@ -794,7 +1205,7 @@ impl SettingsWindow {
                     .text_xs()
                     .text_color(theme.text_muted)
                     .child(kbd("Ctrl+,", &theme))
-                    .child("открыть настройки"),
+                    .child(t("открыть настройки", "open settings")),
             )
     }
 
@@ -809,6 +1220,7 @@ impl SettingsWindow {
             .flex()
             .items_center()
             .justify_between()
+            .gap_4()
             .pb_2()
             .child(
                 div()
@@ -817,17 +1229,24 @@ impl SettingsWindow {
                     .rounded_sm()
                     .bg(theme.element_selected)
                     .text_color(theme.text_accent)
-                    .child("Пользователь"),
+                    .child(t("Пользователь", "User")),
             )
             .child(
-                button("edit-file", "Изменить в settings.toml", &theme)
-                    .on_click(cx.listener(|this, _, _, cx| this.open_settings_file(cx))),
+                button(
+                    "edit-file",
+                    t("Изменить в settings.toml", "Edit in settings.toml"),
+                    &theme,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.open_settings_file(cx))),
             );
 
         let mut children = vec![header.into_any_element()];
         if query.is_empty() {
             let page = pages.into_iter().nth(self.page).expect("page index");
             children.push(div().pt_4().text_xl().child(page.title).into_any_element());
+            if let Some(hero) = page.hero {
+                children.push(hero);
+            }
             for section in page.sections {
                 children.push(render_section(section.title, section.rows, &theme));
             }
@@ -851,7 +1270,7 @@ impl SettingsWindow {
                     div()
                         .pt_8()
                         .text_color(theme.text_muted)
-                        .child("Ничего не найдено")
+                        .child(t("Ничего не найдено", "No matches"))
                         .into_any_element(),
                 );
             }
@@ -860,12 +1279,20 @@ impl SettingsWindow {
         div()
             .id("settings-content")
             .flex_1()
+            .min_w_0()
             .h_full()
             .overflow_y_scroll()
             .track_scroll(&self.content_scroll)
             .px_10()
             .py_6()
-            .child(div().max_w(px(780.)).flex().flex_col().children(children))
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(780.))
+                    .flex()
+                    .flex_col()
+                    .children(children),
+            )
     }
 }
 
@@ -894,7 +1321,15 @@ impl Render for SettingsWindow {
             .font_family(theme.ui_font_family.clone())
             .text_size(px(theme.ui_font_size))
             .child(self.render_title_bar(window, cx))
-            .child(div().flex_1().min_h_0().flex().child(nav).child(content))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .flex()
+                    .child(nav)
+                    .child(content),
+            )
     }
 }
 
@@ -910,6 +1345,7 @@ fn render_section(title: SharedString, rows: Vec<Row>, theme: &Theme) -> AnyElem
     let mut section = div().pt_6().flex().flex_col().child(header);
     for row in rows {
         let text = div()
+            .flex_1()
             .flex()
             .flex_col()
             .gap_0p5()
@@ -942,6 +1378,51 @@ fn chevron(expanded: bool, icon_font: bool) -> &'static str {
         (false, true) => "⌄",
         (false, false) => "›",
     }
+}
+
+fn kbd_owned(keys: String, theme: &Theme) -> impl IntoElement {
+    div()
+        .px_2()
+        .py_0p5()
+        .rounded_sm()
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.element_selected)
+        .text_sm()
+        .font_family(theme.buffer_font_family.clone())
+        .child(keys)
+}
+
+/// Shells found on this machine, besides the default one.
+fn available_shells() -> Vec<(String, &'static str)> {
+    let on_path = |exe: &str| {
+        std::env::var_os("PATH")
+            .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(exe).is_file()))
+    };
+    let mut shells = Vec::new();
+    if cfg!(windows) {
+        for (exe, label) in [
+            ("pwsh.exe", "PowerShell 7"),
+            ("powershell.exe", "Windows PowerShell"),
+            ("cmd.exe", "Командная строка / cmd"),
+            ("wsl.exe", "WSL"),
+        ] {
+            if on_path(exe) {
+                shells.push((exe.to_owned(), label));
+            }
+        }
+        let git_bash = std::path::Path::new(r"C:\Program Files\Git\bin\bash.exe");
+        if git_bash.is_file() {
+            shells.push((git_bash.display().to_string(), "Git Bash"));
+        }
+    } else {
+        for (exe, label) in [("bash", "bash"), ("zsh", "zsh"), ("fish", "fish")] {
+            if on_path(exe) {
+                shells.push((exe.to_owned(), label));
+            }
+        }
+    }
+    shells
 }
 
 fn kbd(keys: &'static str, theme: &Theme) -> impl IntoElement {

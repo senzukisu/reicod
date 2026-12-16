@@ -1,5 +1,6 @@
 //! Find and replace bar shown above an editor (Ctrl+F, Ctrl+H).
 
+use crate::i18n::t;
 use gpui::{
     actions, div, prelude::*, px, App, Context, Entity, FocusHandle, Focusable, SharedString,
     Subscription, WeakEntity, Window,
@@ -45,8 +46,8 @@ impl FindBar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let query = cx.new(|cx| TextInput::new("Найти", cx));
-        let replace = cx.new(|cx| TextInput::new("Заменить", cx));
+        let query = cx.new(|cx| TextInput::new(t("Найти", "Find"), cx));
+        let replace = cx.new(|cx| TextInput::new(t("Заменить", "Replace"), cx));
         let mut subscriptions =
             vec![
                 cx.subscribe_in(&query, window, |this, _, event, window, cx| match event {
@@ -254,12 +255,15 @@ impl Render for FindBar {
             Some(editor) => {
                 let search = editor.read(cx).search_state();
                 let status: SharedString = match (&search.error, search.matches.len()) {
-                    (Some(_), _) => "ошибка в regex".into(),
+                    (Some(_), _) => t("ошибка в regex", "invalid regex").into(),
                     _ if self.query.read(cx).text().is_empty() => "".into(),
-                    (None, 0) => "нет совпадений".into(),
+                    (None, 0) => t("нет совпадений", "no matches").into(),
                     (None, n) => match search.active {
-                        Some(ix) => format!("{} из {n}", ix + 1).into(),
-                        None => format!("{n} найдено").into(),
+                        Some(ix) => {
+                            let ix = ix + 1;
+                            crate::tr!("{ix} из {n}", "{ix} of {n}").into()
+                        }
+                        None => crate::tr!("найдено: {n}", "{n} found").into(),
                     },
                 };
                 (status, search.error.is_some())
@@ -350,13 +354,13 @@ impl Render for FindBar {
                         )
                         .child(self.render_button(
                             "replace-next",
-                            "Заменить",
+                            t("Заменить", "Replace"),
                             |t, w, cx| t.replace_next(&ReplaceNext, w, cx),
                             cx,
                         ))
                         .child(self.render_button(
                             "replace-all",
-                            "Заменить все",
+                            t("Заменить все", "Replace all"),
                             |t, w, cx| t.replace_all(&ReplaceAll, w, cx),
                             cx,
                         )),
