@@ -49,11 +49,11 @@ pub fn t(ru: &'static str, en: &'static str) -> &'static str {
 /// `format!` with a Russian and an English template.
 #[macro_export]
 macro_rules! tr {
-    ($ru:literal, $en:literal $(,)?) => {
+    ($ru:literal, $en:literal $(, $arg:expr)* $(,)?) => {
         if $crate::i18n::is_ru() {
-            format!($ru)
+            format!($ru $(, $arg)*)
         } else {
-            format!($en)
+            format!($en $(, $arg)*)
         }
     };
 }

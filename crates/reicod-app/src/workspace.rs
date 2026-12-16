@@ -43,12 +43,14 @@ actions!(
         OpenKeymapSettings,
         OpenExtensions,
         SignIn,
-        SignOut
+        SignOut,
+        CheckForUpdates
     ]
 );
 
 pub const KEY_CONTEXT: &str = "Workspace";
 
+pub const REPO: &str = "senzukisu/reicod";
 pub const REPO_URL: &str = "https://github.com/senzukisu/reicod";
 
 /// Ctrl+P stops listing after this many files.
@@ -110,6 +112,10 @@ pub fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
         (
             t("Выйти из GitHub", "Sign out of GitHub"),
             Box::new(SignOut),
+        ),
+        (
+            t("Проверить обновления", "Check for updates"),
+            Box::new(CheckForUpdates),
         ),
         (t("О ReiCod", "About ReiCod"), Box::new(About)),
         (t("Документация", "Documentation"), Box::new(OpenDocs)),
@@ -760,6 +766,16 @@ impl Workspace {
         open_settings_page(crate::settings_window::EXTENSIONS_PAGE, window, cx);
     }
 
+    fn check_for_updates(
+        &mut self,
+        _: &CheckForUpdates,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        crate::updater::updater(cx).update(cx, |u, cx| u.check_now(cx));
+        open_settings_page(crate::settings_window::ABOUT_PAGE, window, cx);
+    }
+
     fn sign_in(&mut self, _: &SignIn, _: &mut Window, cx: &mut Context<Self>) {
         crate::account::account(cx).update(cx, |account, cx| account.sign_in(cx));
     }
@@ -962,6 +978,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::open_keymap_settings))
             .on_action(cx.listener(Self::open_extensions))
             .on_action(cx.listener(Self::sign_in))
+            .on_action(cx.listener(Self::check_for_updates))
             .on_action(cx.listener(Self::sign_out))
             .on_action(cx.listener(Self::open_docs))
             .on_action(cx.listener(Self::open_keymap_docs))

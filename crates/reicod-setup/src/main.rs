@@ -42,6 +42,8 @@ enum Stage {
 
 struct Setup {
     uninstall: bool,
+    /// `--update <dir>`: install over an existing copy without asking, then start it.
+    update: bool,
     dir: PathBuf,
     start_menu: bool,
     desktop: bool,
@@ -52,8 +54,10 @@ struct Setup {
 }
 
 impl Setup {
-    fn new(uninstall: bool) -> Self {
-        let dir = if uninstall {
+    fn new(uninstall: bool, update: Option<PathBuf>) -> Self {
+        let dir = if let Some(dir) = &update {
+            dir.clone()
+        } else if uninstall {
             std::env::current_exe()
                 .ok()
                 .and_then(|exe| exe.parent().map(PathBuf::from))
@@ -63,6 +67,7 @@ impl Setup {
         };
         Self {
             uninstall,
+            update: update.is_some(),
             dir,
             start_menu: true,
             desktop: false,
@@ -105,9 +110,11 @@ impl Setup {
         let (uninstall, keep_data) = (self.uninstall, self.keep_data);
         let options = install::Options {
             dir: self.dir.clone(),
-            start_menu: self.start_menu,
-            desktop: self.desktop,
+            // an update keeps the shortcuts the user already has
+            start_menu: self.start_menu && !self.update,
+            desktop: self.desktop && !self.update,
             register: true,
+            wait_for_exit: self.update,
         };
         let result = Arc::new(Mutex::new(None));
         let slot = result.clone();
@@ -131,6 +138,12 @@ impl Setup {
             let updated = this.update(cx, |this, cx| {
                 if let Some(outcome) = outcome {
                     this.stage = match outcome {
+                        Ok(Some(exe)) if this.update => {
+                            // straight back into the new version
+                            let _ = std::process::Command::new(&exe).spawn();
+                            cx.quit();
+                            Stage::Installed(exe)
+                        }
                         Ok(Some(exe)) => Stage::Installed(exe),
                         Ok(None) => Stage::Removed,
                         Err(err) => Stage::Failed(err.to_string()),
@@ -164,6 +177,8 @@ impl Render for Setup {
 
         let title = if self.uninstall {
             t("Удаление ReiCod", "Uninstall ReiCod")
+        } else if self.update {
+            t("Обновление ReiCod", "Updating ReiCod")
         } else {
             t("Установка ReiCod", "Install ReiCod")
         };
@@ -513,7 +528,13 @@ fn checkbox(
 }
 
 fn main() {
-    let uninstall = std::env::args().any(|a| a == "--uninstall");
+    let args: Vec<String> = std::env::args().collect();
+    let uninstall = args.iter().any(|a| a == "--uninstall");
+    let update = args
+        .iter()
+        .position(|a| a == "--update")
+        .and_then(|i| args.get(i + 1))
+        .map(PathBuf::from);
     gpui_platform::application().run(move |cx: &mut App| {
         cx.set_global(Theme::dark());
         let bounds = Bounds::centered(None, size(px(600.), px(420.)), cx);
@@ -528,7 +549,15 @@ fn main() {
                 is_resizable: false,
                 ..Default::default()
             },
-            move |_, cx| cx.new(|_| Setup::new(uninstall)),
+            move |_, cx| {
+                cx.new(|cx| {
+                    let mut setup = Setup::new(uninstall, update);
+                    if setup.update {
+                        setup.start(cx);
+                    }
+                    setup
+                })
+            },
         )
         .detach();
         cx.on_window_closed(|cx, _| cx.quit()).detach();

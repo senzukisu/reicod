@@ -630,15 +630,17 @@ def sound_track(duration):
         t = np.arange(n) / RATE
         return np.minimum(1, t / attack) * np.exp(-t / decay)
 
+    def lowpass(x, taps):
+        return np.convolve(x, np.ones(taps) / taps, mode="same")
+
     def key(heavy=False):
-        n = int(0.09 * RATE)
-        noise = rng.standard_normal(n)
-        # crude high-pass: a click, not a hiss
-        click = np.diff(noise, prepend=0) * env(n, 0.0005, 0.006)
-        f = rng.uniform(150, 210) * (0.8 if heavy else 1.0)
+        """A soft, muted keyboard 'tock': low-passed noise plus a low thump."""
+        n = int(0.07 * RATE)
         t = np.arange(n) / RATE
-        thock = np.sin(2 * np.pi * f * t) * env(n, 0.001, 0.025 if heavy else 0.018)
-        return 0.32 * click + (0.5 if heavy else 0.35) * thock
+        tap = lowpass(rng.standard_normal(n), 14) * env(n, 0.002, 0.008)
+        f = rng.uniform(95, 130) * (0.85 if heavy else 1.0)
+        thump = np.sin(2 * np.pi * f * t) * env(n, 0.003, 0.03 if heavy else 0.02)
+        return 0.55 * tap + (0.45 if heavy else 0.3) * thump
 
     def mouse():
         down, up = key() * 0.8, key() * 0.5
@@ -673,29 +675,31 @@ def sound_track(duration):
     # intro and outro
     place(0.08, whoosh(0.6, 0.22))
     place(0.55, chime([523.25, 783.99, 1046.5], 1.6, 0.07))
-    # typing the code: one key per character, Enter on line breaks
+    # typing the code: the text appears fast, so the keys are thinned out to
+    # a human pace (about 11 a second) instead of one per character
+    last = -1.0
     pos = 0
     for row, line in enumerate(CODE):
         for ch in "".join(s_ for _, s_ in line) + ("\n" if row < len(CODE) - 1 else ""):
             at = 2.8 + pos * 4.6 / TOTAL_CHARS
-            if ch == "\n":
-                place(at, key(heavy=True), 0.9, 0.1)
-            elif ch != " " or rng.random() < 0.5:
-                place(at + rng.uniform(-0.008, 0.008), key(), rng.uniform(0.45, 0.75), rng.uniform(-0.3, 0.3))
+            if at - last >= 0.09:
+                heavy = ch == "\n"
+                place(at + rng.uniform(-0.01, 0.01), key(heavy), rng.uniform(0.3, 0.45) * (1.2 if heavy else 1), rng.uniform(-0.25, 0.25))
+                last = at
             pos += 1
     # palette: Ctrl+Shift+P, typing, Enter
     for k, at in enumerate([7.62, 7.68, 7.74]):
-        place(at, key(), 0.6)
+        place(at, key(), 0.4)
     place(7.8, whoosh(0.3, 0.12))
     for k in range(8):
-        place(8.3 + k / 14, key(), rng.uniform(0.45, 0.7), rng.uniform(-0.2, 0.2))
+        place(8.3 + k / 14, key(), rng.uniform(0.3, 0.45), rng.uniform(-0.2, 0.2))
     place(9.18, key(heavy=True), 0.9)
     place(9.3, whoosh(0.5, 0.16))
     # branch switcher
     place(11.55, mouse(), 0.9, -0.4)
     place(11.7, whoosh(0.3, 0.12))
     for k in range(11):
-        place(12.4 + k / 12, key(), rng.uniform(0.45, 0.7), rng.uniform(-0.2, 0.2))
+        place(12.4 + k / 12, key(), rng.uniform(0.3, 0.45), rng.uniform(-0.2, 0.2))
     place(14.3, whoosh(0.25, 0.08))
     # account menu, settings, dropdown, about
     place(14.55, mouse(), 0.9, 0.5)
@@ -713,7 +717,9 @@ def sound_track(duration):
     place(S_OUTRO, whoosh(0.7, 0.22))
     place(S_OUTRO + 0.55, chime([440, 659.25, 880, 1318.5], 2.4, 0.09))
 
-    out /= max(1.0, np.abs(out).max() / 0.9)
+    # gentle master level: peaks around -9 dBFS, a soft limiter on top
+    out = np.tanh(out * 1.4) / 1.4
+    out *= 0.35 / max(1e-6, np.abs(out).max())
     return (out[: int(duration * RATE)] * 32767).astype(np.int16)
 
 

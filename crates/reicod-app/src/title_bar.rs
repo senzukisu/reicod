@@ -126,6 +126,10 @@ fn menus() -> Vec<Menu> {
                 ),
                 Item(t("Что нового", "What's new"), Box::new(ws::OpenChangelog)),
                 Item(
+                    t("Проверить обновления", "Check for updates"),
+                    Box::new(ws::CheckForUpdates),
+                ),
+                Item(
                     t("Сообщить об ошибке", "Report a bug"),
                     Box::new(ws::ReportIssue),
                 ),
@@ -144,6 +148,7 @@ pub struct TitleBar {
     open_menu: Option<usize>,
     account_open: bool,
     _account: gpui::Subscription,
+    _updater: gpui::Subscription,
     /// Where each menu name was drawn last frame; dropdowns open under them.
     menu_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
 }
@@ -158,6 +163,8 @@ impl TitleBar {
             }
             cx.notify();
         });
+        let updater = crate::updater::updater(cx);
+        let updater = cx.observe(&updater, |_, _, cx| cx.notify());
         Self {
             project: None,
             branch: None,
@@ -165,6 +172,7 @@ impl TitleBar {
             open_menu: None,
             account_open: false,
             _account: observe,
+            _updater: updater,
             menu_bounds: Rc::default(),
         }
     }
@@ -189,6 +197,88 @@ impl TitleBar {
         if self.open_menu.take().is_some() || account_open {
             cx.notify();
         }
+    }
+
+    /// "Update to 0.3.0" → a progress bar while downloading → "Restart to update".
+    fn render_update(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        use crate::updater::State;
+        let theme = theme(cx).clone();
+        let updater = crate::updater::updater(cx);
+        let state = &updater.read(cx).state;
+        let pill = |id: &'static str| {
+            div()
+                .id(id)
+                .h(px(24.))
+                .mr_2()
+                .px_3()
+                .flex()
+                .items_center()
+                .gap_2()
+                .rounded_full()
+                .text_sm()
+                .cursor_pointer()
+        };
+        let element = match state {
+            State::Available(release) => pill("update-available")
+                .bg(theme.text_accent)
+                .text_color(theme.background)
+                .hover(|el| el.opacity(0.9))
+                .child("⬆")
+                .child(crate::tr!(
+                    "Обновить до {}",
+                    "Update to {}",
+                    release.version()
+                ))
+                .on_click(cx.listener(|_, _, _, cx| {
+                    let updater = crate::updater::updater(cx);
+                    updater.update(cx, |u, cx| u.download(cx));
+                }))
+                .into_any_element(),
+            State::Downloading {
+                received, total, ..
+            } => {
+                let fraction = updater.read(cx).fraction().unwrap_or(0.0);
+                let label = match total {
+                    Some(_) => {
+                        crate::tr!("Загрузка {}%", "Downloading {}%", (fraction * 100.0) as u32)
+                    }
+                    None => crate::tr!("Загрузка {} МБ", "Downloading {} MB", received / 1_000_000),
+                };
+                pill("update-progress")
+                    .bg(theme.element_selected)
+                    .text_color(theme.text)
+                    .cursor_default()
+                    .child(label)
+                    .child(
+                        div()
+                            .w(px(90.))
+                            .h(px(4.))
+                            .rounded_full()
+                            .bg(theme.border)
+                            .child(
+                                div()
+                                    .h_full()
+                                    .w(gpui::relative(fraction.max(0.02)))
+                                    .rounded_full()
+                                    .bg(theme.text_accent),
+                            ),
+                    )
+                    .into_any_element()
+            }
+            State::Ready { .. } => pill("update-ready")
+                .bg(theme.text_accent)
+                .text_color(theme.background)
+                .hover(|el| el.opacity(0.9))
+                .child("⟳")
+                .child(t("Перезапустить и обновить", "Restart to update"))
+                .on_click(cx.listener(|_, _, _, cx| {
+                    let updater = crate::updater::updater(cx);
+                    updater.update(cx, |u, cx| u.restart(cx));
+                }))
+                .into_any_element(),
+            _ => return None,
+        };
+        Some(element)
     }
 
     fn render_account_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -674,6 +764,7 @@ impl Render for TitleBar {
                         })
                     }),
             )
+            .children(self.render_update(cx))
             .child(self.render_account_button(cx))
             .when(!cfg!(target_os = "macos"), |bar| {
                 bar.child(window_buttons(window, cx))

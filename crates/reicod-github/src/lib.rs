@@ -7,6 +7,8 @@
 //!
 //! Everything here blocks; the app calls it from a background thread.
 
+pub mod release;
+
 use std::process::Command;
 use std::time::Duration;
 
@@ -66,9 +68,9 @@ pub struct User {
     pub html_url: String,
 }
 
-fn agent() -> ureq::Agent {
+pub(crate) fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(20)))
+        .timeout_connect(Some(Duration::from_secs(20)))
         .user_agent(USER_AGENT)
         .build()
         .into()

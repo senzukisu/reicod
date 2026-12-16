@@ -24,6 +24,8 @@ pub struct Options {
     pub desktop: bool,
     /// Add/remove programs entry. Off in tests.
     pub register: bool,
+    /// Updating: ReiCod is still shutting down, wait for its exe to unlock.
+    pub wait_for_exit: bool,
 }
 
 pub fn default_dir() -> PathBuf {
@@ -95,12 +97,24 @@ pub fn install(
     let temp = dir.join("reicod.exe.new");
     std::fs::write(&temp, payload)?;
     // fails while ReiCod is running: the old exe is locked
-    if let Err(err) = std::fs::rename(&temp, &exe) {
-        let _ = std::fs::remove_file(&temp);
-        return Err(io::Error::new(
-            err.kind(),
-            "ReiCod is running: close it and try again",
-        ));
+    // the old exe is locked while ReiCod runs; when updating, it is closing
+    // right now, so give it a few seconds
+    let mut tries = if options.wait_for_exit { 40 } else { 1 };
+    loop {
+        match std::fs::rename(&temp, &exe) {
+            Ok(()) => break,
+            Err(_) if tries > 1 => {
+                tries -= 1;
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            Err(err) => {
+                let _ = std::fs::remove_file(&temp);
+                return Err(io::Error::new(
+                    err.kind(),
+                    "ReiCod is running: close it and try again",
+                ));
+            }
+        }
     }
 
     progress(0.6, "uninstaller");
@@ -257,6 +271,7 @@ mod tests {
             start_menu: false,
             desktop: false,
             register: false,
+            wait_for_exit: false,
         };
         let steps = std::cell::RefCell::new(Vec::new());
         let exe = install(&options, b"MZ fake exe", &|f, step| {
@@ -303,6 +318,7 @@ mod tests {
             start_menu: false,
             desktop: false,
             register: false,
+            wait_for_exit: false,
         };
         assert!(install(&options, b"", &|_, _| {}).is_err());
     }

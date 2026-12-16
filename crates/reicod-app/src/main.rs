@@ -18,6 +18,7 @@ mod terminal_panel;
 mod terminal_view;
 mod text_input;
 mod title_bar;
+mod updater;
 mod workspace;
 
 use std::path::PathBuf;
@@ -51,6 +52,7 @@ fn main() {
         fonts::load(cx);
         settings::init(cx);
         account::init(cx);
+        updater::init(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
 
         let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);

@@ -190,7 +190,10 @@ impl SettingsWindow {
             fonts,
             fonts_scroll: UniformListScrollHandle::new(),
             content_scroll: ScrollHandle::new(),
-            _subscriptions: vec![subscription],
+            _subscriptions: vec![
+                subscription,
+                cx.observe(&crate::updater::updater(cx), |_, _, cx| cx.notify()),
+            ],
         }
     }
 
@@ -817,6 +820,133 @@ impl SettingsWindow {
         }
     }
 
+    /// Check → download with a progress bar → restart.
+    fn update_row(&self, cx: &mut Context<Self>) -> Row {
+        use crate::updater::State;
+        let theme = theme(cx).clone();
+        let updater = crate::updater::updater(cx);
+        let action = |id: &'static str,
+                      label: &'static str,
+                      f: fn(
+            &mut crate::updater::Updater,
+            &mut Context<crate::updater::Updater>,
+        )| {
+            button(id, label, &theme).on_click(move |_, _, cx| {
+                let updater = crate::updater::updater(cx);
+                updater.update(cx, f);
+            })
+        };
+        let (control, description): (AnyElement, SharedString) = match &updater.read(cx).state {
+            State::Idle => (
+                action("update-check", t("Проверить", "Check"), |u, cx| {
+                    u.check_now(cx)
+                })
+                .into_any_element(),
+                crate::tr!("Установлена версия {}.", "You have version {}.", VERSION).into(),
+            ),
+            State::Checking => (
+                div()
+                    .text_color(theme.text_muted)
+                    .child(t("Проверяем…", "Checking…"))
+                    .into_any_element(),
+                crate::tr!("Установлена версия {}.", "You have version {}.", VERSION).into(),
+            ),
+            State::UpToDate => (
+                action("update-check", t("Проверить", "Check"), |u, cx| {
+                    u.check_now(cx)
+                })
+                .into_any_element(),
+                crate::tr!(
+                    "{} — последняя версия.",
+                    "{} is the latest version.",
+                    VERSION
+                )
+                .into(),
+            ),
+            State::Available(release) => (
+                action(
+                    "update-download",
+                    t("Скачать и установить", "Download and install"),
+                    |u, cx| u.download(cx),
+                )
+                .into_any_element(),
+                crate::tr!(
+                    "Вышла версия {}, у вас {}.",
+                    "Version {} is out, you have {}.",
+                    release.version(),
+                    VERSION
+                )
+                .into(),
+            ),
+            State::Downloading {
+                release,
+                received,
+                total,
+            } => {
+                let fraction = updater.read(cx).fraction().unwrap_or(0.0);
+                let mb = |b: u64| b as f64 / 1_048_576.0;
+                let size = match total {
+                    Some(total) => format!("{:.1} / {:.1} MB", mb(*received), mb(*total)),
+                    None => format!("{:.1} MB", mb(*received)),
+                };
+                (
+                    div()
+                        .w(px(220.))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .h(px(6.))
+                                .w_full()
+                                .rounded_full()
+                                .bg(theme.element_selected)
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .w(gpui::relative(fraction.max(0.02)))
+                                        .rounded_full()
+                                        .bg(theme.text_accent),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .justify_between()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child(format!("{}%", (fraction * 100.0) as u32))
+                                .child(size),
+                        )
+                        .into_any_element(),
+                    crate::tr!("Загружаем {}…", "Downloading {}…", release.version()).into(),
+                )
+            }
+            State::Ready { release, .. } => (
+                action(
+                    "update-restart",
+                    t("Перезапустить", "Restart"),
+                    |u, cx| u.restart(cx),
+                )
+                .into_any_element(),
+                crate::tr!(
+                    "Версия {} загружена. ReiCod перезапустится уже обновлённым.",
+                    "Version {} is ready. ReiCod will restart updated.",
+                    release.version()
+                )
+                .into(),
+            ),
+            State::Failed(err) => (
+                action("update-check", t("Ещё раз", "Try again"), |u, cx| {
+                    u.check_now(cx)
+                })
+                .into_any_element(),
+                crate::tr!("Не получилось: {}", "Didn't work: {}", err).into(),
+            ),
+        };
+        Row::new(t("Обновления", "Updates"), control).description(description)
+    }
+
     fn about_page(&self, cx: &mut Context<Self>) -> Page {
         let theme = theme(cx).clone();
         let repo = crate::workspace::REPO_URL;
@@ -907,18 +1037,7 @@ impl SettingsWindow {
                 Section {
                     title: t("Программа", "Application").into(),
                     rows: vec![
-                        Row::new(
-                            t("Обновления", "Updates"),
-                            link(
-                                "about-updates",
-                                t("Проверить", "Check"),
-                                format!("{repo}/releases/latest"),
-                            ),
-                        )
-                        .description(t(
-                            "Новые версии выходят на GitHub вместе с установщиком.",
-                            "New versions are published on GitHub with an installer.",
-                        )),
+                        self.update_row(cx),
                         Row::new(
                             t("Лицензия", "License"),
                             div().text_color(theme.text_muted).child("MIT"),
