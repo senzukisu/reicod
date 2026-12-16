@@ -1,12 +1,12 @@
 # Changelog
 
 [Русская версия](docs/ru/CHANGELOG.md). The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, every stage
-of the roadmap is a minor version and fixes are patches.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each stage of the roadmap
+is one version: 0.3, 0.4 and so on. 0.2.2 is the last patch-style version.
 
 ## [Unreleased]
 
-## [0.2.1] — 2026-12-16
+## [0.2.2] — 2026-12-16
 
 ### Added
 - **Installer.** `ReiCod-Setup.exe` installs into a folder you choose. The program,
@@ -17,6 +17,10 @@ of the roadmap is a minor version and fixes are patches.
 - **English and Russian interface** (`[ui] language`, follows the system by default).
 - **Sign in with GitHub.** Your avatar shows in the title bar, and clicking it opens
   the account menu. The token is kept in the system keychain.
+- **Updates.** ReiCod checks GitHub for a new release at startup. When one is out, an
+  *Update to …* button appears in the title bar. It downloads the installer with a progress
+  bar, then restarts into the new version. You can also check by hand under Settings →
+  About.
 - **Branch, stash and worktree switcher** in the title bar.
 - **Keymap presets:** VS Code, JetBrains, Sublime Text (`[ui] keymap`).
 - Delete, duplicate and move line commands.
@@ -66,8 +70,8 @@ The first version: a window, a file tree and an editor.
 - A `.gitignore`-aware file tree you can drive from the keyboard.
 - Dark and light themes.
 
-[Unreleased]: https://github.com/senzukisu/reicod/compare/v0.2.1...HEAD
-[0.2.1]: https://github.com/senzukisu/reicod/compare/v0.2.0...v0.2.1
+[Unreleased]: https://github.com/senzukisu/reicod/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/senzukisu/reicod/compare/v0.2.0...v0.2.2
 [0.2.0]: https://github.com/senzukisu/reicod/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/senzukisu/reicod/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/senzukisu/reicod/releases/tag/v0.1.0

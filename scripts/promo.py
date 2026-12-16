@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "promo"
-W, H, FPS = 1280, 720, 30
+W, H, FPS = 1280, 720, 60
 WIN_FONTS = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
 
 # ReiCod Dark
@@ -167,7 +167,7 @@ def blend(a, b, k):
 
 # --- the main window ---
 
-def draw_window(img, t, typed_chars, terminal=0.0, branch="main", avatar=True, title_extra=None):
+def draw_window(img, t, typed_chars, terminal=0.0, branch="main", avatar=True, title_extra=None, update=None):
     d = ImageDraw.Draw(img)
     d.rectangle([0, 0, W, H], fill=BG)
 
@@ -182,6 +182,24 @@ def draw_window(img, t, typed_chars, terminal=0.0, branch="main", avatar=True, t
     if title_extra == "branch":
         d.rounded_rectangle([168, 6, 250, 28], 5, fill=SELECTED)
         text(d, (174, 17), f"⎇ {branch}", TEXT, UI, "lm")
+    # update pill: ("available" | "downloading" | "ready", fraction)
+    if update:
+        kind, fraction = update
+        if kind == "downloading":
+            label = f"Downloading {int(fraction * 100)}%"
+            wdt = d.textlength(label, font=UI_S) + 130
+            box = (W - 186 - wdt, 6, W - 186, 28)
+            d.rounded_rectangle(box, 11, fill=SELECTED)
+            text(d, (box[0] + 12, 17), label, TEXT, UI_S, "lm")
+            bar = (box[2] - 102, 15, box[2] - 12, 19)
+            d.rounded_rectangle(bar, 2, fill=BORDER)
+            d.rounded_rectangle((bar[0], bar[1], bar[0] + max(4, int((bar[2] - bar[0]) * fraction)), bar[3]), 2, fill=ACCENT)
+        else:
+            label = "⬆ Update to 0.3" if kind == "available" else "⟳ Restart to update"
+            wdt = d.textlength(label, font=UI_S) + 28
+            box = (W - 186 - wdt, 6, W - 186, 28)
+            d.rounded_rectangle(box, 11, fill=ACCENT)
+            d.text(((box[0] + box[2]) / 2, 17), label, fill=BG, font=UI_S, anchor="mm")
     # avatar
     if avatar:
         d.ellipse([W - 175, 6, W - 153, 28], fill=(0x3C, 0x6E, 0xA8))
@@ -246,7 +264,7 @@ def draw_window(img, t, typed_chars, terminal=0.0, branch="main", avatar=True, t
         text(d, (300, top + 16), "+", MUTED, UI, "lm")
         lines = [
             (MUTED, "PS C:\\dev\\reicod> ", TEXT, "cargo test -p reicod-notes"),
-            (MUTED, "   Compiling ", TEXT, "reicod-notes v0.2.1"),
+            (MUTED, "   Compiling ", TEXT, "reicod-notes v0.2.2"),
             (MUTED, "    Finished ", TEXT, "`test` profile in 1.84s"),
             (TEXT, "running 3 tests", None, ""),
             (TEXT, "test backlinks::counts ... ", SYNTAX["str"], "ok"),
@@ -419,7 +437,7 @@ def intro(img, t):
 def outro(img, t):
     backdrop(img)
     icon_pop(img, t, 0.0, 110, (W // 2, 205))
-    rise(img, t, 0.2, lambda L, d: d.text((W // 2, 320), "ReiCod 0.2.1", fill=TEXT, font=HEAD, anchor="mm"))
+    rise(img, t, 0.2, lambda L, d: d.text((W // 2, 320), "ReiCod 0.2.2", fill=TEXT, font=HEAD, anchor="mm"))
     feats = "Rust + GPU UI  ·  29 languages  ·  terminal  ·  git branches  ·  RU / EN"
     rise(img, t, 0.35, lambda L, d: d.text((W // 2, 370), feats, fill=MUTED, font=UI_SB, anchor="mm"))
 
@@ -490,7 +508,7 @@ def installer(img, t):
     d = ImageDraw.Draw(img)
     done = t > 2.0
     text(d, (x0 + 116, y0 + 66), "Install ReiCod", TEXT, HEAD, "lm")
-    text(d, (x0 + 116, y0 + 100), "Version 0.2.1 · a fast code and notes editor", MUTED, UI, "lm")
+    text(d, (x0 + 116, y0 + 100), "Version 0.2.2 · a fast code and notes editor", MUTED, UI, "lm")
     if not done:
         text(d, (x0 + 32, y0 + 150), "Install folder. The program and its settings live here.", MUTED, UI_S, "lm")
         d.rounded_rectangle([x0 + 32, y0 + 166, x1 - 130, y0 + 198], 6, fill=PANEL, outline=BORDER)
@@ -528,7 +546,7 @@ def about(img, appear):
     img.alpha_composite(ICON.resize((96, 96), Image.LANCZOS), (card[0] + 24, card[1] + 27))
     d = ImageDraw.Draw(img)
     text(d, (card[0] + 144, card[1] + 40), "ReiCod", TEXT, HEAD, "lm")
-    text(d, (card[0] + 144, card[1] + 74), "Version 0.2.1", MUTED, UI, "lm")
+    text(d, (card[0] + 144, card[1] + 74), "Version 0.2.2", MUTED, UI, "lm")
     text(d, (card[0] + 144, card[1] + 98), "Your code and the notes about it, in one window.", MUTED, UI_S, "lm")
     bx = card[0] + 144
     for label in ["GitHub", "What's new", "Report a bug"]:
@@ -544,13 +562,13 @@ def about(img, appear):
         text(d, (x1 - 36, y + 4), val, ACCENT if val != "MIT" else MUTED, UI, "rm")
 
 
-def zoom(img, t, start, end, amount=0.035):
-    """Slow push-in over a scene."""
+def zoom(img, t, start, end, amount=0.035, focus=(0.5, 0.33)):
+    """Slow push-in over a scene, toward `focus` (fractions of the frame)."""
     k = phase(t, start, end - start) * amount
     if k <= 0:
         return img
     cw, ch = int(W / (1 + k)), int(H / (1 + k))
-    x, y = (W - cw) // 2, (H - ch) // 3
+    x, y = int((W - cw) * focus[0]), int((H - ch) * focus[1])
     return img.crop((x, y, x + cw, y + ch)).resize((W, H), Image.BICUBIC)
 
 
@@ -560,7 +578,7 @@ def veil(img, k):
 
 
 # scene starts
-S_EDIT, S_ACCOUNT, S_SETTINGS, S_ABOUT, S_SETUP, S_OUTRO, END = 2.6, 14.6, 16.8, 20.4, 23.0, 26.6, 30.0
+S_EDIT, S_ACCOUNT, S_SETTINGS, S_ABOUT, S_SETUP, S_UPDATE, S_OUTRO, END = 2.6, 14.6, 16.8, 20.4, 23.0, 26.6, 30.4, 34.0
 
 
 def frame(t):
@@ -571,11 +589,24 @@ def frame(t):
     elif t >= S_OUTRO:
         outro(img, t - S_OUTRO)
         veil(img, 1 - phase(t, S_OUTRO, 0.3))
+    elif t >= S_UPDATE:
+        # the app finds a new release: pill → progress → restart
+        u = t - S_UPDATE
+        if u < 0.9:
+            update = None if u < 0.4 else ("available", 0)
+        elif u < 2.9:
+            update = ("downloading", ease((u - 0.9) / 2.0) * 0.98 + 0.02 * (u > 2.85))
+        else:
+            update = ("ready", 1)
+        draw_window(img, t, TOTAL_CHARS, update=update)
+        img = zoom(img, t, S_UPDATE + 0.3, S_OUTRO, 0.22, focus=(0.92, 0.0)).convert("RGBA")
+        caption(img, "Updates download themselves, with a progress bar", t, S_UPDATE + 0.3, S_OUTRO - 0.2)
+        veil(img, max(1 - phase(t, S_UPDATE, 0.3), phase(t, S_OUTRO - 0.3, 0.3)))
     elif t >= S_SETUP:
         desktop(img)
         pop(img, (t - S_SETUP - 0.15) / 0.5, (W // 2, 360), lambda L: installer(L, t - S_SETUP))
-        caption(img, "One installer. Everything in one folder.", t, S_SETUP + 0.3, S_OUTRO - 0.2)
-        veil(img, max(1 - phase(t, S_SETUP, 0.3), phase(t, S_OUTRO - 0.3, 0.3)))
+        caption(img, "One installer. Everything in one folder.", t, S_SETUP + 0.3, S_UPDATE - 0.2)
+        veil(img, max(1 - phase(t, S_SETUP, 0.3), phase(t, S_UPDATE - 0.3, 0.3)))
     else:
         typed = int(min(1.0, (t - 2.8) / 4.6) * TOTAL_CHARS) if t > 2.8 else 0
         terminal = phase(t, 9.3, 0.5) if t < 11.4 else 1 - phase(t, 11.4, 0.4)
@@ -713,6 +744,10 @@ def sound_track(duration):
     place(S_SETUP + 0.15, whoosh(0.5, 0.16))
     place(S_SETUP + 0.95, mouse(), 1.0, 0.3)
     place(S_SETUP + 2.0, chime([659.25, 987.77, 1318.5], 1.2, 0.08))
+    # update
+    place(S_UPDATE + 0.4, chime([987.77, 1318.5], 0.6, 0.045))
+    place(S_UPDATE + 0.85, mouse(), 0.8, 0.5)
+    place(S_UPDATE + 2.9, chime([783.99, 1174.66], 0.8, 0.05))
     # outro
     place(S_OUTRO, whoosh(0.7, 0.22))
     place(S_OUTRO + 0.55, chime([440, 659.25, 880, 1318.5], 2.4, 0.09))
@@ -743,7 +778,7 @@ def main():
         [
             "ffmpeg", "-y", "-loglevel", "error",
             "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-preset", "slow",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "14", "-preset", "slow", "-tune", "animation",
             "-movflags", "+faststart", str(mp4),
         ],
         stdin=subprocess.PIPE,
@@ -776,14 +811,14 @@ def main():
     subprocess.run(
         [
             "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4),
-            "-vf", "fps=15,scale=880:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
+            "-vf", "fps=15,scale=840:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle",
             str(gif),
         ],
         check=True,
     )
     # stills for the README
     for name, t in [("editor", 7.7), ("palette", 8.9), ("terminal", 11.0), ("branches", 13.6),
-                    ("account", 16.2), ("shortcuts", 19.6), ("about", 22.0), ("installer", 24.0), ("installed", 25.6)]:
+                    ("account", 16.2), ("shortcuts", 19.6), ("about", 22.0), ("installer", 24.0), ("installed", 25.6), ("update", 28.4)]:
         frame(t).save(OUT / f"{name}.png", optimize=True)
     for f in sorted(OUT.iterdir()):
         print(f"{f.name}: {f.stat().st_size / 1e6:.1f} MB")

@@ -126,13 +126,19 @@ one in Settings → Appearance.
 <td align="center"><b>About.</b> Version, updates, where your files are.</td>
 <td align="center"><b>Installer.</b> Pick a folder, done.</td>
 </tr>
+<tr>
+<td colspan="2"><img src="assets/promo/update.png" alt="Updating"></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><b>Updates.</b> A new release shows up in the title bar and downloads with a progress bar.</td>
+</tr>
 </table>
 
 <sub>The pictures are rendered by <code>scripts/promo.py</code> in ReiCod's colors and fonts.</sub>
 
 ## 📦 Install
 
-**Installer.** Download `ReiCod-Setup-0.2.1.exe` from the
+**Installer.** Download `ReiCod-Setup-0.2.2.exe` from the
 [latest release](https://github.com/senzukisu/reicod/releases/latest) and run it.
 Pick a folder (the default is `%LOCALAPPDATA%\Programs\ReiCod`), and everything stays
 inside it:
@@ -144,10 +150,13 @@ ReiCod\
 └─ data\          ← settings, languages, themes
 ```
 
+**Updates come by themselves.** ReiCod checks for a new release at startup. Click
+*Update to …* in the title bar and it downloads, installs and restarts.
+
 To remove ReiCod, use *Settings → Apps* or run `uninstall.exe`. It asks whether to
 keep your settings.
 
-**Portable.** Unzip `ReiCod-0.2.1-portable.zip` anywhere, even onto a USB stick. Settings
+**Portable.** Unzip `ReiCod-0.2.2-portable.zip` anywhere, even onto a USB stick. Settings
 go into the `data` folder next to the program.
 
 > [!NOTE]
@@ -191,7 +200,7 @@ The full list is in [docs/keymap.md](docs/keymap.md).
 |:-:|---|---|
 | ✅ | **0.1** | Window, file tree, editor, IME |
 | ✅ | **0.2** | Highlighting, tabs, splits, palette, find & replace, terminal, settings |
-| ✅ | **0.2.1** | Installer, English UI, GitHub sign-in, git switcher, keymap presets |
+| ✅ | **0.2.2** | Installer, auto-updates, English UI, GitHub sign-in, git switcher, keymap presets |
 | 🔜 | **0.3** | **Notes:** vault, live preview, `[[wiki links]]`, backlinks, tags |
 | | 0.4 | Links from notes into code that survive refactors, one search for both |
 | | 0.5 | TODOs as tasks, a note per branch, daily notes, sync through git |

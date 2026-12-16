@@ -1,11 +1,11 @@
 # Changelog
 
-Английская версия — [CHANGELOG.md](../../CHANGELOG.md). Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/). До 1.0 каждый этап
-плана — минорная версия, исправления — патч.
+Английская версия — [CHANGELOG.md](../../CHANGELOG.md). Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/). Каждый этап плана —
+одна версия: 0.3, 0.4 и так далее. 0.2.2 — последняя версия с третьей цифрой.
 
 ## [Unreleased]
 
-## [0.2.1] — 2026-12-16
+## [0.2.2] — 2026-12-16
 
 ### Добавлено
 - Установщик `ReiCod-Setup.exe`: своя папка установки, программа, папка `data`
@@ -15,6 +15,10 @@
 - Интерфейс на русском и английском (`[ui] language`, по умолчанию как в системе).
 - Вход через GitHub: аватар в заголовке, меню аккаунта. Токен хранится в
   системном хранилище Windows.
+- Обновления: при запуске ReiCod проверяет новый релиз на GitHub. Если он есть, в
+  заголовке появляется кнопка «Обновить до …». Установщик скачивается с полоской
+  прогресса, потом ReiCod перезапускается уже новой версией. Проверить вручную можно
+  в Настройки → О ReiCod.
 - Переключатель веток, stash и worktree в заголовке, как в Zed.
 - Пресеты клавиш: VS Code, JetBrains, Sublime Text (`[ui] keymap`).
 - Команды «Удалить / дублировать / переместить строку».
@@ -88,8 +92,8 @@
 - Строка состояния, вопрос о несохранённых изменениях, Ctrl+O.
 - Тёмная и светлая темы, свой заголовок окна.
 
-[Unreleased]: https://github.com/senzukisu/reicod/compare/v0.2.1...HEAD
-[0.2.1]: https://github.com/senzukisu/reicod/compare/v0.2.0...v0.2.1
+[Unreleased]: https://github.com/senzukisu/reicod/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/senzukisu/reicod/compare/v0.2.0...v0.2.2
 [0.2.0]: https://github.com/senzukisu/reicod/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/senzukisu/reicod/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/senzukisu/reicod/releases/tag/v0.1.0
