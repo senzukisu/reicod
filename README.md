@@ -219,6 +219,8 @@ The full list is in [docs/keymap.md](docs/keymap.md).
 | | 0.6 | Templates, `/` commands, quick note, **custom themes** |
 | | 0.7 | LSP, an AI agent panel, running code blocks from notes |
 | | 0.8 | Note graph, minimap, **extensions** (languages, themes and commands in WASM) |
+| | 0.9 «Commons» | Working together: settings sync through your GitHub account, live co-editing with a link, publishing notes to your profile on the website, a git panel and pull request reviews |
+| | 1.0 «Keystone» | Stable: macOS and Linux builds, speed targets checked in CI, a frozen format for settings, links and extensions, import from Obsidian and VS Code, screen reader support |
 
 ## 📚 Docs
 

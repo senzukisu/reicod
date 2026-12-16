@@ -2089,6 +2089,10 @@ impl SettingsWindow {
                             "Шаблоны, темы, LSP, ИИ-агент, граф, расширения на WASM.",
                             "Templates, themes, LSP, AI agent, graph, WASM extensions.",
                         ), 2),
+                        stage("0.9 – 1.0", t(
+                            "Совместная работа и публикация заметок. Стабильная версия для Windows, macOS и Linux.",
+                            "Working together, publishing notes. A stable release for Windows, macOS and Linux.",
+                        ), 2),
                     ],
                 },
                 Section {
