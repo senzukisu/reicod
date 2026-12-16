@@ -206,7 +206,16 @@ impl Account {
             let token = token.clone();
             cx.background_spawn(async move {
                 let user = github::user(&token)?;
-                let avatar = github::avatar(&user).ok();
+                let avatar = match github::avatar(&user) {
+                    Ok(bytes) => {
+                        save_avatar(&user.login, &bytes);
+                        Some(bytes)
+                    }
+                    Err(err) => {
+                        log::warn!("GitHub avatar: {}", err.0);
+                        cached_avatar(&user.login)
+                    }
+                };
                 Ok::<_, github::Error>((user, avatar))
             })
         };
@@ -234,6 +243,27 @@ impl Account {
             });
         }));
     }
+}
+
+/// The last avatar that downloaded, for when the avatar host can't be reached.
+fn avatar_path(login: &str) -> Option<std::path::PathBuf> {
+    let login: String = login
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .collect();
+    Some(reicod_settings::config_dir()?.join(format!("avatar-{login}")))
+}
+
+fn save_avatar(login: &str, bytes: &[u8]) {
+    if let Some(path) = avatar_path(login) {
+        let _ = std::fs::write(path, bytes);
+    }
+}
+
+fn cached_avatar(login: &str) -> Option<Vec<u8>> {
+    std::fs::read(avatar_path(login)?)
+        .ok()
+        .filter(|b| !b.is_empty())
 }
 
 fn image_format(bytes: &[u8]) -> ImageFormat {

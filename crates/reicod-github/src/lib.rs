@@ -167,15 +167,29 @@ pub fn avatar(user: &User) -> Result<Vec<u8>, Error> {
         '?'
     };
     let url = format!("{}{separator}s=64", user.avatar_url);
-    let bytes = agent()
-        .get(&url)
-        .call()?
-        .body_mut()
-        .with_config()
-        .limit(2 * 1024 * 1024)
-        .read_to_vec()?;
-    Ok(bytes)
+    let agent = agent();
+    let fetch = || -> Result<Vec<u8>, Error> {
+        Ok(agent
+            .get(&url)
+            .call()?
+            .body_mut()
+            .with_config()
+            .limit(2 * 1024 * 1024)
+            .read_to_vec()?)
+    };
+    // some networks drop most connections to the avatar host, but not all
+    let mut result = fetch();
+    for attempt in 1..AVATAR_ATTEMPTS {
+        if result.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(300 * attempt as u64));
+        result = fetch();
+    }
+    result
 }
+
+const AVATAR_ATTEMPTS: usize = 6;
 
 /// Token of the GitHub CLI, if it's installed and signed in.
 pub fn gh_cli_token() -> Option<String> {
