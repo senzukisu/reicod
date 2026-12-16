@@ -1333,8 +1333,8 @@ impl SettingsWindow {
                         "client_id",
                         "Application ID",
                         t(
-                            "discord.com/developers → New Application. Его название станет заголовком статуса, а загруженные картинки — ключами для полей выше.",
-                            "discord.com/developers → New Application. Its name becomes the status title, and images you upload there become keys for the fields above.",
+                            "Пусто — приложение ReiCod. Своё: discord.com/developers → New Application; его название станет заголовком статуса, а загруженные картинки — ключами для полей выше.",
+                            "Empty means ReiCod's app. Your own: discord.com/developers → New Application; its name becomes the status title, and images you upload there become keys for the fields above.",
                         ),
                     )],
                 },

@@ -12,7 +12,7 @@ use reicod_settings::{DiscordSettings, Elapsed};
 use crate::i18n::t;
 
 /// ReiCod's own Discord application. Its Application ID is public.
-pub const APP_ID: &str = "";
+pub const APP_ID: &str = "911266034638528602";
 
 pub const WEBSITE: &str = "https://senzukisu.github.io/reicod/";
 const ICON: &str = "https://senzukisu.github.io/reicod/assets/icon-256.png";

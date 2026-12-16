@@ -174,3 +174,13 @@ mod tests {
         assert_eq!(sent["args"]["activity"]["details"], "Editing main.rs");
     }
 }
+
+/// Says hello to the Discord running on this machine, without showing
+/// anything: `REICOD_DISCORD_ID=<id> cargo test -p reicod-discord -- --ignored`
+#[cfg(test)]
+#[test]
+#[ignore]
+fn handshake_with_running_discord() {
+    let id = std::env::var("REICOD_DISCORD_ID").expect("set REICOD_DISCORD_ID");
+    Connection::open(&id).expect("Discord accepted the app");
+}
