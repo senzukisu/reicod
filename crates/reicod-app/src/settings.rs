@@ -130,6 +130,10 @@ fn apply(cx: &mut App) {
     theme.buffer_font_size = settings.editor.font_size;
     theme.buffer_line_height = settings.editor.line_height;
     cx.set_global(theme);
+    crate::keymap::set_preset(
+        crate::keymap::Preset::from_setting(settings.ui.keymap.as_deref()),
+        cx,
+    );
 
     let mut registry = LanguageRegistry::builtin();
     let mut errors = Vec::new();

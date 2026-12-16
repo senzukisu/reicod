@@ -352,6 +352,91 @@ impl EditorState {
         self.end_group();
     }
 
+    // --- whole-line commands ---
+
+    /// Lines the selection touches. A selection ending at the very start of a
+    /// line doesn't take that line.
+    fn line_block(&self) -> Range<usize> {
+        let sel = self.selection.range();
+        let first = self.buffer.char_to_line(sel.start);
+        let mut last = self.buffer.char_to_line(sel.end);
+        if last > first && self.buffer.line_to_char(last) == sel.end {
+            last -= 1;
+        }
+        first..last + 1
+    }
+
+    fn lines_end(&self, last: usize) -> usize {
+        self.buffer.line_to_char(last) + self.buffer.line_len(last)
+    }
+
+    fn shift_selection(&mut self, delta: isize) {
+        let len = self.buffer.len_chars();
+        let shift = |p: usize| (p as isize + delta).clamp(0, len as isize) as usize;
+        self.selection = Selection::new(shift(self.selection.anchor), shift(self.selection.head));
+    }
+
+    pub fn delete_line(&mut self) {
+        let lines = self.line_block();
+        let (first, last) = (lines.start, lines.end - 1);
+        let column = self.cursor()
+            - self
+                .buffer
+                .line_to_char(self.buffer.char_to_line(self.cursor()));
+        let range = if last + 1 < self.buffer.len_lines() {
+            self.buffer.line_to_char(first)..self.buffer.line_to_char(last + 1)
+        } else if first > 0 {
+            self.lines_end(first - 1)..self.lines_end(last)
+        } else {
+            0..self.lines_end(last)
+        };
+        self.replace_ranges(&[(range, String::new())]);
+        let line = first.min(self.buffer.len_lines() - 1);
+        let pos = self.buffer.line_to_char(line) + column.min(self.buffer.line_len(line));
+        self.selection = Selection::cursor(pos);
+    }
+
+    pub fn duplicate_line(&mut self) {
+        let lines = self.line_block();
+        let start = self.buffer.line_to_char(lines.start);
+        let end = self.lines_end(lines.end - 1);
+        let block = self.buffer.slice_to_string(start..end);
+        let selection = self.selection;
+        self.replace_ranges(&[(end..end, format!("\n{block}"))]);
+        self.selection = selection;
+        self.shift_selection(block.chars().count() as isize + 1);
+    }
+
+    pub fn move_lines_up(&mut self) {
+        let lines = self.line_block();
+        if lines.start == 0 {
+            return;
+        }
+        let above = lines.start - 1;
+        let block: Vec<String> = lines.clone().map(|l| self.buffer.line_text(l)).collect();
+        let moved = self.buffer.line_text(above);
+        let range = self.buffer.line_to_char(above)..self.lines_end(lines.end - 1);
+        let selection = self.selection;
+        self.replace_ranges(&[(range, format!("{}\n{moved}", block.join("\n")))]);
+        self.selection = selection;
+        self.shift_selection(-(moved.chars().count() as isize + 1));
+    }
+
+    pub fn move_lines_down(&mut self) {
+        let lines = self.line_block();
+        if lines.end >= self.buffer.len_lines() {
+            return;
+        }
+        let below = lines.end;
+        let block: Vec<String> = lines.clone().map(|l| self.buffer.line_text(l)).collect();
+        let moved = self.buffer.line_text(below);
+        let range = self.buffer.line_to_char(lines.start)..self.lines_end(below);
+        let selection = self.selection;
+        self.replace_ranges(&[(range, format!("{moved}\n{}", block.join("\n")))]);
+        self.selection = selection;
+        self.shift_selection(moved.chars().count() as isize + 1);
+    }
+
     pub fn undo(&mut self) -> bool {
         self.marked = None;
         let Some(tx) = self.history.pop_undo() else {
@@ -602,6 +687,51 @@ fn normalize(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn at(text: &str, cursor: usize) -> EditorState {
+        let mut s = EditorState::from_text(text);
+        s.set_cursor(cursor, false);
+        s
+    }
+
+    #[test]
+    fn line_commands() {
+        let mut s = at("one\ntwo\nthree", 5);
+        s.duplicate_line();
+        assert_eq!(s.text(), "one\ntwo\ntwo\nthree");
+        assert_eq!(s.cursor(), 9);
+
+        s.move_lines_up();
+        assert_eq!(s.cursor(), 5);
+        s.move_lines_down();
+        s.move_lines_down();
+        assert_eq!(s.text(), "one\ntwo\nthree\ntwo");
+        assert_eq!(s.cursor(), 15);
+        s.move_lines_down();
+        assert_eq!(s.text(), "one\ntwo\nthree\ntwo");
+
+        s.delete_line();
+        assert_eq!(s.text(), "one\ntwo\nthree");
+        s.set_cursor(0, false);
+        s.move_lines_up();
+        assert_eq!(s.text(), "one\ntwo\nthree");
+        s.delete_line();
+        assert_eq!(s.text(), "two\nthree");
+        assert!(s.undo());
+        assert_eq!(s.text(), "one\ntwo\nthree");
+    }
+
+    #[test]
+    fn line_commands_on_a_selection() {
+        let mut s = EditorState::from_text("a\nb\nc\nd");
+        // "b\nc" selected, ending at the start of "d": d isn't part of it
+        s.select_range(2..6);
+        s.move_lines_up();
+        assert_eq!(s.text(), "b\nc\na\nd");
+        assert_eq!(s.selection().range(), 0..4);
+        s.delete_line();
+        assert_eq!(s.text(), "a\nd");
+    }
 
     fn state(text: &str, cursor: usize) -> EditorState {
         let mut s = EditorState::from_text(text);

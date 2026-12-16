@@ -32,6 +32,8 @@ pub enum ThemeMode {
 pub struct UiSettings {
     /// Interface language, "ru" or "en". `None` follows the system.
     pub language: Option<String>,
+    /// Key preset: "vscode" (default), "jetbrains" or "sublime".
+    pub keymap: Option<String>,
     /// `None` means the system UI font.
     pub font_family: Option<String>,
     pub font_size: f32,
@@ -187,6 +189,7 @@ impl Default for UiSettings {
     fn default() -> Self {
         Self {
             language: None,
+            keymap: None,
             font_family: None,
             font_size: 13.0,
         }
@@ -366,11 +369,12 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 
 [ui]
 # language = "ru"           # ru | en, по умолчанию как в системе
+# keymap = "jetbrains"      # vscode | jetbrains | sublime
 # font_family = "Segoe UI"
 # font_size = 13
 
 [editor]
-# font_family = "Consolas"
+# font_family = "JetBrains Mono"
 # font_size = 14
 # line_height = 1.5
 # tab_size = 4

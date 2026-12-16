@@ -12,7 +12,136 @@ use crate::text_input::KEY_CONTEXT as TEXT_INPUT;
 use crate::workspace::{self as ws, KEY_CONTEXT as WORKSPACE};
 use crate::Quit;
 
-pub fn bind_keys(cx: &mut App) {
+/// Which editor the shortcuts imitate. Everything else stays the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Preset {
+    #[default]
+    VsCode,
+    JetBrains,
+    Sublime,
+}
+
+impl Preset {
+    pub const ALL: [Preset; 3] = [Preset::VsCode, Preset::JetBrains, Preset::Sublime];
+
+    pub fn from_setting(value: Option<&str>) -> Self {
+        match value.map(str::to_lowercase).as_deref() {
+            Some("jetbrains" | "idea" | "intellij") => Preset::JetBrains,
+            Some("sublime" | "sublime_text") => Preset::Sublime,
+            _ => Preset::VsCode,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Preset::VsCode => "vscode",
+            Preset::JetBrains => "jetbrains",
+            Preset::Sublime => "sublime",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Preset::VsCode => "VS Code",
+            Preset::JetBrains => "JetBrains (IntelliJ, PyCharm, RustRover…)",
+            Preset::Sublime => "Sublime Text",
+        }
+    }
+
+    /// Bindings added on top of the common ones; later bindings win.
+    fn bindings(self) -> Vec<(&'static str, Box<dyn Action>, Option<&'static str>)> {
+        match self {
+            Preset::VsCode => vec![
+                ("ctrl-shift-k", Box::new(editor::DeleteLine), Some(EDITOR)),
+                (
+                    "shift-alt-down",
+                    Box::new(editor::DuplicateLine),
+                    Some(EDITOR),
+                ),
+                ("alt-up", Box::new(editor::MoveLineUp), Some(EDITOR)),
+                ("alt-down", Box::new(editor::MoveLineDown), Some(EDITOR)),
+                ("ctrl-b", Box::new(ws::FocusFileTree), Some(WORKSPACE)),
+            ],
+            Preset::JetBrains => vec![
+                (
+                    "ctrl-shift-a",
+                    Box::new(ws::ToggleCommandPalette),
+                    Some(WORKSPACE),
+                ),
+                (
+                    "ctrl-shift-n",
+                    Box::new(ws::ToggleFileFinder),
+                    Some(WORKSPACE),
+                ),
+                ("ctrl-alt-s", Box::new(ws::OpenSettings), Some(WORKSPACE)),
+                ("alt-f12", Box::new(ws::ToggleTerminal), Some(WORKSPACE)),
+                ("alt-1", Box::new(ws::FocusFileTree), Some(WORKSPACE)),
+                ("ctrl-f4", Box::new(pane::CloseActiveItem), Some(PANE)),
+                ("alt-right", Box::new(pane::ActivateNextItem), Some(PANE)),
+                ("alt-left", Box::new(pane::ActivatePrevItem), Some(PANE)),
+                ("ctrl-r", Box::new(editor::FindAndReplace), Some(EDITOR)),
+                ("ctrl-r", Box::new(editor::FindAndReplace), Some(FIND)),
+                ("ctrl-y", Box::new(editor::DeleteLine), Some(EDITOR)),
+                ("ctrl-d", Box::new(editor::DuplicateLine), Some(EDITOR)),
+                ("ctrl-shift-up", Box::new(editor::MoveLineUp), Some(EDITOR)),
+                (
+                    "ctrl-shift-down",
+                    Box::new(editor::MoveLineDown),
+                    Some(EDITOR),
+                ),
+                ("alt-shift-up", Box::new(editor::MoveLineUp), Some(EDITOR)),
+                (
+                    "alt-shift-down",
+                    Box::new(editor::MoveLineDown),
+                    Some(EDITOR),
+                ),
+            ],
+            Preset::Sublime => vec![
+                ("ctrl-shift-k", Box::new(editor::DeleteLine), Some(EDITOR)),
+                (
+                    "ctrl-shift-d",
+                    Box::new(editor::DuplicateLine),
+                    Some(EDITOR),
+                ),
+                ("ctrl-shift-up", Box::new(editor::MoveLineUp), Some(EDITOR)),
+                (
+                    "ctrl-shift-down",
+                    Box::new(editor::MoveLineDown),
+                    Some(EDITOR),
+                ),
+                (
+                    "ctrl-k ctrl-b",
+                    Box::new(ws::FocusFileTree),
+                    Some(WORKSPACE),
+                ),
+                (
+                    "ctrl-pagedown",
+                    Box::new(pane::ActivateNextItem),
+                    Some(PANE),
+                ),
+                ("ctrl-pageup", Box::new(pane::ActivatePrevItem), Some(PANE)),
+            ],
+        }
+    }
+}
+
+struct ActivePreset(Preset);
+impl gpui::Global for ActivePreset {}
+
+/// Binds all keys for `preset`; does nothing if it's already active.
+pub fn set_preset(preset: Preset, cx: &mut App) {
+    if cx
+        .try_global::<ActivePreset>()
+        .is_some_and(|p| p.0 == preset)
+    {
+        return;
+    }
+    cx.set_global(ActivePreset(preset));
+    cx.clear_key_bindings();
+    bind_keys(preset, cx);
+}
+
+fn bind_keys(preset: Preset, cx: &mut App) {
     let bindings: Vec<(&str, Box<dyn Action>, Option<&str>)> = vec![
         ("secondary-q", Box::new(Quit), None),
         ("secondary-o", Box::new(ws::OpenFolder), Some(WORKSPACE)),
@@ -234,6 +363,8 @@ pub fn bind_keys(cx: &mut App) {
         .map(|(keys, action, _)| (*keys, action.boxed_clone(), Some(TEXT_INPUT)))
         .collect();
     bindings.extend(text_input);
+    // after the text-field copy: line commands mean nothing in a one-line field
+    bindings.extend(preset.bindings());
 
     let loaded: Vec<KeyBinding> = bindings
         .into_iter()

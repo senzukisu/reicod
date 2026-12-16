@@ -60,6 +60,10 @@ actions!(
         Save,
         Find,
         FindAndReplace,
+        DeleteLine,
+        DuplicateLine,
+        MoveLineUp,
+        MoveLineDown,
     ]
 );
 
@@ -511,6 +515,10 @@ state_actions! {
     tab: Tab => |s| s.insert_tab();
     undo: Undo => |s| s.undo();
     redo: Redo => |s| s.redo();
+    delete_line: DeleteLine => |s| s.delete_line();
+    duplicate_line: DuplicateLine => |s| s.duplicate_line();
+    move_line_up: MoveLineUp => |s| s.move_lines_up();
+    move_line_down: MoveLineDown => |s| s.move_lines_down();
 }
 
 impl EditorView {
@@ -710,6 +718,10 @@ impl Render for EditorView {
             .on_action(cx.listener(Self::tab))
             .on_action(cx.listener(Self::undo))
             .on_action(cx.listener(Self::redo))
+            .on_action(cx.listener(Self::delete_line))
+            .on_action(cx.listener(Self::duplicate_line))
+            .on_action(cx.listener(Self::move_line_up))
+            .on_action(cx.listener(Self::move_line_down))
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::paste))

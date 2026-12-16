@@ -223,7 +223,7 @@ impl SettingsWindow {
             self.editor_page(s, cx),
             self.languages_page(s, cx),
             self.terminal_page(s, cx),
-            self.keymap_page(cx),
+            self.keymap_page(s, cx),
             self.extensions_page(cx),
             self.ai_page(s, cx),
             self.about_page(cx),
@@ -721,28 +721,81 @@ impl SettingsWindow {
         }
     }
 
-    fn keymap_page(&self, cx: &mut Context<Self>) -> Page {
+    fn keymap_page(&self, s: &Settings, cx: &mut Context<Self>) -> Page {
+        use crate::editor_view as editor;
+        use crate::keymap::Preset;
+
         let theme = theme(cx).clone();
+        let preset = Preset::from_setting(s.ui.keymap.as_deref());
+        let presets = Preset::ALL
+            .iter()
+            .map(|p| (p.id().into(), p.name().into()))
+            .collect();
+        let preset_row = Row::new(
+            t("Как в редакторе", "Base keymap"),
+            self.dropdown("keymap-preset", preset.id(), presets, cx, |value, cx| {
+                settings::update(cx, |f| f.set(&["ui", "keymap"], value.as_ref()))
+            }),
+        )
+        .description(t(
+            "Привычные сочетания из VS Code, JetBrains или Sublime Text. Меняются сразу.",
+            "Familiar shortcuts from VS Code, JetBrains or Sublime Text. Applied right away.",
+        ));
+
         let keymap = cx.key_bindings();
         let keymap = keymap.borrow();
+        let keys_for = |action: &dyn gpui::Action| {
+            keymap
+                .bindings_for_action(action)
+                .last()
+                .map(crate::keymap::binding_label)
+                .unwrap_or_else(|| "—".into())
+        };
         let rows = crate::workspace::commands()
             .into_iter()
-            .map(|(name, action)| {
-                let keys = keymap
-                    .bindings_for_action(action.as_ref())
-                    .last()
-                    .map(crate::keymap::binding_label)
-                    .unwrap_or_else(|| "—".into());
-                Row::new(name, kbd_owned(keys, &theme))
-            })
+            .map(|(name, action)| Row::new(name, kbd_owned(keys_for(action.as_ref()), &theme)))
+            .collect();
+        let editing: Vec<(&'static str, Box<dyn gpui::Action>)> = vec![
+            (t("Найти", "Find"), Box::new(editor::Find)),
+            (t("Заменить", "Replace"), Box::new(editor::FindAndReplace)),
+            (
+                t("Удалить строку", "Delete line"),
+                Box::new(editor::DeleteLine),
+            ),
+            (
+                t("Дублировать строку", "Duplicate line"),
+                Box::new(editor::DuplicateLine),
+            ),
+            (
+                t("Строку вверх", "Move line up"),
+                Box::new(editor::MoveLineUp),
+            ),
+            (
+                t("Строку вниз", "Move line down"),
+                Box::new(editor::MoveLineDown),
+            ),
+            (t("Отменить", "Undo"), Box::new(editor::Undo)),
+            (t("Повторить", "Redo"), Box::new(editor::Redo)),
+        ];
+        let editing = editing
+            .into_iter()
+            .map(|(name, action)| Row::new(name, kbd_owned(keys_for(action.as_ref()), &theme)))
             .collect();
         Page {
             hero: None,
             title: t("Горячие клавиши", "Keyboard shortcuts"),
             sections: vec![
                 Section {
+                    title: t("Пресет", "Preset").into(),
+                    rows: vec![preset_row],
+                },
+                Section {
                     title: t("Команды", "Commands").into(),
                     rows,
+                },
+                Section {
+                    title: t("Редактирование", "Editing").into(),
+                    rows: editing,
                 },
                 Section {
                     title: t("Свои клавиши", "Custom keys").into(),

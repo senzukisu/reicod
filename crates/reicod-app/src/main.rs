@@ -49,7 +49,6 @@ fn main() {
     gpui_platform::application().run(move |cx: &mut App| {
         fonts::load(cx);
         settings::init(cx);
-        keymap::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
 
         let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
