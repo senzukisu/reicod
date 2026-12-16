@@ -190,6 +190,12 @@ impl Workspace {
                 if window.is_window_active() {
                     this.update_title_bar(cx);
                     crate::settings::reload(cx);
+                    // a commit made elsewhere moves what the git gutter compares with
+                    for pane in this.panes.panes() {
+                        for item in pane.read(cx).items().to_vec() {
+                            item.update(cx, |editor, cx| editor.load_git_base(cx));
+                        }
+                    }
                 }
             }),
         ];

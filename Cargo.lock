@@ -4094,6 +4094,7 @@ dependencies = [
  "gpui_platform",
  "log",
  "reicod-editor",
+ "reicod-explorer",
  "reicod-github",
  "reicod-notes",
  "reicod-settings",
@@ -4116,6 +4117,10 @@ dependencies = [
  "thiserror",
  "unicode-segmentation",
 ]
+
+[[package]]
+name = "reicod-explorer"
+version = "0.2.2"
 
 [[package]]
 name = "reicod-github"
@@ -4150,6 +4155,7 @@ dependencies = [
  "anyhow",
  "gpui",
  "gpui_platform",
+ "reicod-explorer",
  "reicod-ui",
  "sys-locale",
  "winresource",

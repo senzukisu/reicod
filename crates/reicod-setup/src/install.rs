@@ -26,6 +26,8 @@ pub struct Options {
     pub register: bool,
     /// Updating: ReiCod is still shutting down, wait for its exe to unlock.
     pub wait_for_exit: bool,
+    /// "Open with ReiCod" in the Explorer menu, with this label. Needs `register`.
+    pub explorer: Option<String>,
 }
 
 pub fn default_dir() -> PathBuf {
@@ -139,6 +141,14 @@ pub fn install(
     if options.register {
         progress(0.85, "registry");
         register(dir, payload.len())?;
+        if let Some(label) = &options.explorer {
+            let targets = reicod_explorer::Targets {
+                folders: true,
+                files: true,
+            };
+            // a menu item that didn't stick isn't worth failing the install over
+            let _ = reicod_explorer::set(&exe, label, targets);
+        }
     }
     progress(1.0, "done");
     Ok(exe)
@@ -167,6 +177,7 @@ pub fn uninstall(dir: &Path, keep_data: bool, register: bool) -> io::Result<()> 
     }
     if register {
         let _ = run(hidden("reg").args(["delete", UNINSTALL_KEY, "/f"]));
+        let _ = reicod_explorer::remove();
     }
 
     let me = std::env::current_exe()?;
@@ -272,6 +283,7 @@ mod tests {
             desktop: false,
             register: false,
             wait_for_exit: false,
+            explorer: None,
         };
         let steps = std::cell::RefCell::new(Vec::new());
         let exe = install(&options, b"MZ fake exe", &|f, step| {
@@ -319,6 +331,7 @@ mod tests {
             desktop: false,
             register: false,
             wait_for_exit: false,
+            explorer: None,
         };
         assert!(install(&options, b"", &|_, _| {}).is_err());
     }

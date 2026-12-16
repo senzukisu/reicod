@@ -47,6 +47,8 @@ struct Setup {
     dir: PathBuf,
     start_menu: bool,
     desktop: bool,
+    /// "Open with ReiCod" in the Explorer right-click menu.
+    explorer: bool,
     launch: bool,
     keep_data: bool,
     stage: Stage,
@@ -71,6 +73,7 @@ impl Setup {
             dir,
             start_menu: true,
             desktop: false,
+            explorer: true,
             launch: true,
             keep_data: true,
             stage: Stage::Ready,
@@ -113,6 +116,9 @@ impl Setup {
             // an update keeps the shortcuts the user already has
             start_menu: self.start_menu && !self.update,
             desktop: self.desktop && !self.update,
+            // an update leaves the menu as the user set it
+            explorer: (self.explorer && !self.update)
+                .then(|| t("Открыть с помощью ReiCod", "Open with ReiCod").to_owned()),
             register: true,
             wait_for_exit: self.update,
         };
@@ -458,6 +464,21 @@ impl Setup {
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.desktop = !this.desktop;
+                    cx.notify();
+                })),
+            )
+            .child(
+                checkbox(
+                    "explorer",
+                    t(
+                        "«Открыть с помощью ReiCod» в меню Проводника",
+                        "\"Open with ReiCod\" in the Explorer menu",
+                    ),
+                    self.explorer,
+                    &theme,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.explorer = !this.explorer;
                     cx.notify();
                 })),
             )

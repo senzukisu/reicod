@@ -153,6 +153,8 @@ pub struct SettingsWindow {
     open_dropdown: Option<&'static str>,
     fonts: Vec<SharedString>,
     fonts_scroll: UniformListScrollHandle,
+    /// Explorer menu as it is in the registry, read once when the window opens.
+    explorer: reicod_explorer::Targets,
     content_scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -195,6 +197,7 @@ impl SettingsWindow {
             open_dropdown: None,
             fonts,
             fonts_scroll: UniformListScrollHandle::new(),
+            explorer: reicod_explorer::current(),
             content_scroll: ScrollHandle::new(),
             _subscriptions: vec![
                 subscription,
@@ -293,14 +296,74 @@ impl SettingsWindow {
                 )),
             );
         }
+        let mut sections = vec![Section {
+            title: t("Сохранение", "Saving").into(),
+            rows: saving,
+        }];
+        if cfg!(windows) {
+            let explorer = self.explorer;
+            let row = |id: &'static str,
+                       title: &'static str,
+                       description: &'static str,
+                       on: bool,
+                       next: reicod_explorer::Targets| {
+                Row::new(
+                    title,
+                    switch(id.into(), on, cx).on_click(cx.listener(move |this, _, _, cx| {
+                        crate::anim::mark_toggled(&id.into());
+                        this.explorer = next;
+                        cx.notify();
+                        let label = reicod_explorer::label(crate::i18n::is_ru());
+                        cx.background_spawn(async move {
+                            if let Ok(exe) = std::env::current_exe() {
+                                if let Err(err) = reicod_explorer::set(&exe, label, next) {
+                                    log::error!("explorer menu: {err}");
+                                }
+                            }
+                        })
+                        .detach();
+                    })),
+                )
+                .description(description)
+            };
+            sections.push(Section {
+                title: t("Проводник Windows", "Windows Explorer").into(),
+                rows: vec![
+                    row(
+                        "explorer-folders",
+                        t("«Открыть с помощью ReiCod» для папок", "\"Open with ReiCod\" on folders"),
+                        t(
+                            "Правый клик по папке или по пустому месту внутри неё.",
+                            "Right-click a folder or the empty space inside one.",
+                        ),
+                        explorer.folders,
+                        reicod_explorer::Targets {
+                            folders: !explorer.folders,
+                            ..explorer
+                        },
+                    ),
+                    row(
+                        "explorer-files",
+                        t("…и для файлов", "…and on files"),
+                        t(
+                            "Правый клик по любому файлу. В Windows 11 — в «Показать дополнительные параметры».",
+                            "Right-click any file. On Windows 11 it's under \"Show more options\".",
+                        ),
+                        explorer.files,
+                        reicod_explorer::Targets {
+                            files: !explorer.files,
+                            ..explorer
+                        },
+                    ),
+                ],
+            });
+        }
         Page {
             hero: None,
             title: t("Общие", "General"),
-            sections: vec![
-                Section {
-                    title: t("Сохранение", "Saving").into(),
-                    rows: saving,
-                },
+            sections: sections
+                .into_iter()
+                .chain([
                 Section {
                     title: t("Обновления", "Updates").into(),
                     rows: vec![
@@ -320,7 +383,8 @@ impl SettingsWindow {
                         self.update_row(cx),
                     ],
                 },
-            ],
+            ])
+                .collect(),
         }
     }
 
@@ -530,13 +594,19 @@ impl SettingsWindow {
                     ],
                 },
                 Section {
+                    title: t("Редактор", "Editor").into(),
+                    rows: vec![Row::new(
+                        t("Изменения у номеров строк", "Git gutter"),
+                        toggle("git-gutter".into(), s.git.gutter, path(&["git", "gutter"]), cx),
+                    )
+                    .description(t(
+                        "Зелёная полоска — новые строки, синяя — изменённые, красная засечка — удалённые. По сравнению с последним коммитом.",
+                        "Green: new lines, blue: changed, a red notch: deleted. Compared with the last commit.",
+                    ))],
+                },
+                Section {
                     title: t("Скоро", "Coming soon").into(),
                     rows: vec![
-                        Row::new(t("Изменения у номеров строк", "Git gutter"), div())
-                            .description(t(
-                                "Добавленные, изменённые и удалённые строки слева от текста. Версия 0.3.",
-                                "Added, changed and deleted lines next to the text. Version 0.3.",
-                            )),
                         Row::new(t("Автор строки", "Inline blame"), div()).description(t(
                             "Кто и когда менял строку с курсором. Версия 0.3.",
                             "Who changed the cursor line and when. Version 0.3.",
@@ -2509,7 +2579,18 @@ fn stepper_buttons(
     (half("dec", "−"), half("inc", "+"))
 }
 
+/// A switch bound to a settings key.
 fn toggle(id: SharedString, on: bool, path: Vec<String>, cx: &App) -> impl IntoElement {
+    let clicked = id.clone();
+    switch(id, on, cx).on_click(move |_, _, cx| {
+        crate::anim::mark_toggled(&clicked);
+        let keys: Vec<&str> = path.iter().map(String::as_str).collect();
+        settings::update(cx, |f| f.set(&keys, !on));
+    })
+}
+
+/// The switch itself; the caller decides what a click does.
+fn switch(id: SharedString, on: bool, cx: &App) -> gpui::Stateful<gpui::Div> {
     let theme = theme(cx);
     // 40 wide, minus the border, the padding and the 14px knob
     const TRAVEL: f32 = 40. - 2. - 6. - 14.;
@@ -2529,7 +2610,6 @@ fn toggle(id: SharedString, on: bool, path: Vec<String>, cx: &App) -> impl IntoE
     } else {
         knob.when(on, |el| el.ml(px(TRAVEL))).into_any_element()
     };
-    let clicked = id.clone();
     div()
         .id(ElementId::Name(id))
         .w(px(40.))
@@ -2546,9 +2626,4 @@ fn toggle(id: SharedString, on: bool, path: Vec<String>, cx: &App) -> impl IntoE
             theme.element_selected
         })
         .child(knob)
-        .on_click(move |_, _, cx| {
-            crate::anim::mark_toggled(&clicked);
-            let keys: Vec<&str> = path.iter().map(String::as_str).collect();
-            settings::update(cx, |f| f.set(&keys, !on));
-        })
 }

@@ -29,6 +29,10 @@ pub struct Theme {
     pub search_match: Hsla,
     pub line_number: Hsla,
     pub line_number_active: Hsla,
+    /// Git gutter: added, changed and deleted lines.
+    pub git_added: Hsla,
+    pub git_modified: Hsla,
+    pub git_deleted: Hsla,
 
     /// Highlight name -> color, see `reicod_syntax::HIGHLIGHT_NAMES`.
     pub syntax: Vec<(&'static str, Hsla)>,
@@ -90,6 +94,9 @@ impl Theme {
             },
             line_number: c(0x4e5463),
             line_number_active: c(0xa9afbc),
+            git_added: c(0x6a9955),
+            git_modified: c(0x4d8fd6),
+            git_deleted: c(0xd16969),
             syntax: vec![
                 ("attribute", c(0x74ade8)),
                 ("boolean", c(0xd19a66)),
@@ -151,6 +158,9 @@ impl Theme {
             },
             line_number: c(0xb0b5bd),
             line_number_active: c(0x57606a),
+            git_added: c(0x2da44e),
+            git_modified: c(0x0969da),
+            git_deleted: c(0xcf222e),
             syntax: vec![
                 ("attribute", c(0x0550ae)),
                 ("boolean", c(0x0550ae)),

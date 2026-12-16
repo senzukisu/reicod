@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 reicod-ui.workspace = true
+reicod-explorer.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 sys-locale.workspace = true

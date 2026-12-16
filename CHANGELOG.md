@@ -7,6 +7,19 @@ is one version: 0.3, 0.4 and so on. 0.2.2 is the last patch-style version.
 ## [Unreleased]
 
 ### Added
+- **Notes.** Every Markdown file in the open folder is a note. `[[Links]]` are
+  highlighted and open with Ctrl+click or F12; a link to a note that doesn't exist yet
+  creates it. `[[Note#Heading|label]]` and `![[embeds]]` are understood.
+- **The note panel** on the right: what links to this note, what it links to (missing
+  notes marked), and its `#tags`. Tags inside code don't count; front matter `tags:` do.
+- New note (Ctrl+Alt+N) and notes by tag (Ctrl+Alt+T), nested tags like `#work/rust`.
+- **Git gutter:** a green bar for new lines, blue for changed, a red notch where lines
+  were deleted, compared with the last commit.
+- **"Open with ReiCod" in the Explorer menu** for folders, the empty space in a folder,
+  and files. A checkbox in the installer, switches in Settings → General; the
+  uninstaller removes it.
+- Quiet animations: menus and dropdowns fade in, settings pages settle, switches slide.
+- About ReiCod shows the release name, a few facts and the roadmap.
 - **Settings, laid out like Zed's:** General, Appearance, Keymap, Editor, Languages,
   Search & Files, Window & Layout, Terminal, Version Control, Extensions, AI, About.
 - Autosave: off, when you leave the editor, or after a pause in typing.

@@ -76,6 +76,13 @@ fn git(root: &Path, args: &[&str]) -> Result<String, GitError> {
     }
 }
 
+/// The file as it is in the last commit; `None` if it isn't in git.
+pub fn head_text(file: &Path) -> Option<String> {
+    let dir = file.parent()?;
+    let name = file.file_name()?.to_string_lossy();
+    git(dir, &["show", &format!("HEAD:./{name}")]).ok()
+}
+
 /// Local branches, most recently committed first.
 pub fn branches(root: &Path) -> Result<Vec<Branch>, GitError> {
     let out = git(

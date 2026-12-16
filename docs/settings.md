@@ -68,6 +68,7 @@ account_button = true
 [git]
 branch_button = true
 worktree_button = true
+gutter = true               # marks next to lines changed since the last commit
 
 [languages.Python]
 tab_size = 4

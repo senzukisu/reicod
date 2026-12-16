@@ -14,6 +14,7 @@ use gpui::{
     MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollEvent, ShapedLine, Style, Task,
     TextRun, UTF16Selection, UnderlineStyle, Window,
 };
+use reicod_editor::diff::{self, Change, Hunk};
 use reicod_editor::search::{self, Search};
 use reicod_editor::{Buffer, EditorState, SearchQuery};
 use reicod_settings::{Autosave, CursorShape};
@@ -101,7 +102,17 @@ pub struct EditorView {
     _blink: Task<()>,
     /// Pending "after delay" autosave, replaced on every edit.
     autosave: Option<Task<()>>,
+    /// The file at HEAD, for the git gutter; `None` outside git.
+    git_base: Option<String>,
+    /// Changed lines, and the buffer version they're for.
+    hunks: Vec<Hunk>,
+    /// Buffer version and gutter setting the hunks were computed for.
+    hunks_version: Option<(u64, bool)>,
+    _git_base: Option<Task<()>>,
 }
+
+/// Files longer than this get no gutter: diffing them on every key isn't free.
+const MAX_GUTTER_LINES: usize = 20_000;
 
 const BLINK_INTERVAL: Duration = Duration::from_millis(530);
 
@@ -170,7 +181,47 @@ impl EditorView {
             last_input: Instant::now(),
             _blink: blink,
             autosave: None,
+            git_base: None,
+            hunks: Vec::new(),
+            hunks_version: None,
+            _git_base: None,
         }
+        .with_git_base(cx)
+    }
+
+    fn with_git_base(mut self, cx: &mut Context<Self>) -> Self {
+        self.load_git_base(cx);
+        self
+    }
+
+    /// Reads the committed version of the file in the background.
+    pub fn load_git_base(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.path() else { return };
+        let base = cx.background_spawn(async move { reicod_workspace::git_cli::head_text(&path) });
+        self._git_base = Some(cx.spawn(async move |this, cx| {
+            let base = base.await;
+            let _ = this.update(cx, |this, cx| {
+                this.git_base = base;
+                this.hunks_version = None;
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Recomputes the gutter if the text changed since last time.
+    fn refresh_hunks(&mut self, cx: &App) {
+        let on = crate::settings::get(cx).git.gutter;
+        let key = (self.state.buffer().version(), on);
+        if self.hunks_version == Some(key) {
+            return;
+        }
+        self.hunks_version = Some(key);
+        self.hunks = match &self.git_base {
+            Some(base) if on && self.state.buffer().len_lines() <= MAX_GUTTER_LINES => {
+                diff::line_hunks(base, &self.state.text())
+            }
+            _ => Vec::new(),
+        };
     }
 
     /// Markdown files are notes: their `[[links]]` are clickable.
@@ -251,6 +302,8 @@ impl EditorView {
         self.state = EditorState::new(buffer);
         self.state.set_cursor(cursor, false);
         self.search.version = None;
+        // a branch switch changes what HEAD is
+        self.load_git_base(cx);
         cx.notify();
     }
 
@@ -803,6 +856,7 @@ impl Render for EditorView {
             .detach();
         }
         self.focused = focused;
+        self.refresh_hunks(cx);
         if let Some(syntax) = &mut self.syntax {
             syntax.sync(self.state.buffer());
         }
@@ -893,6 +947,7 @@ struct PrepaintState {
     selections: Vec<PaintQuad>,
     search_matches: Vec<PaintQuad>,
     active_line: Option<PaintQuad>,
+    gutter_marks: Vec<PaintQuad>,
     cursor: Option<PaintQuad>,
 }
 
@@ -1191,7 +1246,39 @@ impl Element for EditorElement {
             }
         }
 
+        // git gutter: a thin bar at the left edge, a notch where lines were deleted
+        let mut gutter_marks = Vec::new();
+        for hunk in &editor.hunks {
+            if hunk.lines.end < first_line || hunk.lines.start > last_line {
+                continue;
+            }
+            let top = text_bounds.top() + line_height * hunk.lines.start as f32 - scroll.y;
+            let (color, height, width) = match hunk.change {
+                Change::Added => (
+                    theme.git_added,
+                    line_height * hunk.lines.len() as f32,
+                    px(3.),
+                ),
+                Change::Modified => (
+                    theme.git_modified,
+                    line_height * hunk.lines.len() as f32,
+                    px(3.),
+                ),
+                Change::Deleted => (theme.git_deleted, px(2.), px(8.)),
+            };
+            let top = if hunk.change == Change::Deleted {
+                top - px(1.)
+            } else {
+                top
+            };
+            gutter_marks.push(fill(
+                Bounds::new(point(bounds.left() + px(2.), top), size(width, height)),
+                color,
+            ));
+        }
+
         PrepaintState {
+            gutter_marks,
             line_height,
             text_bounds,
             scroll,
@@ -1228,6 +1315,9 @@ impl Element for EditorElement {
 
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             if let Some(q) = prepaint.active_line.take() {
+                window.paint_quad(q);
+            }
+            for q in prepaint.gutter_marks.drain(..) {
                 window.paint_quad(q);
             }
 

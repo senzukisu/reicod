@@ -156,7 +156,7 @@ fn scan_line(line: &str, start: usize, line_no: usize, note: &mut Note) {
                 if starts_tag && !tag.is_empty() && !tag.chars().all(|c| c.is_ascii_digit()) {
                     push_tag(&mut note.tags, tag);
                 }
-                i += 1 + len.max(0);
+                i += 1 + len;
             }
             _ => i += 1,
         }

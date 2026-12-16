@@ -64,6 +64,7 @@ account_button = true
 [git]
 branch_button = true
 worktree_button = true
+gutter = true               # полоски у строк, изменённых с последнего коммита
 
 [languages.Python]
 tab_size = 4

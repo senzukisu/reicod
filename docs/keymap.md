@@ -26,6 +26,15 @@ listed [below](#presets); everything else stays the same.
 | `Ctrl+Q` | Quit |
 | `Esc` | Close a menu |
 
+## Notes
+
+| Keys | Action |
+|---|---|
+| `Ctrl+click`, `F12` on a `[[link]]` | Open the note (a missing one is created) |
+| `Ctrl+Alt+N` | New note |
+| `Ctrl+Alt+T` | Notes by tag |
+| `Ctrl+Alt+B` | Show / hide the note panel |
+
 ## Tabs and splits
 
 | Keys | Action |

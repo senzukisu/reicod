@@ -1,6 +1,7 @@
 //! Editor core: buffer, selection, edits, history. No UI dependencies.
 
 pub mod buffer;
+pub mod diff;
 pub mod history;
 pub mod search;
 pub mod selection;

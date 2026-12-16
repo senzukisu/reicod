@@ -98,6 +98,8 @@ pub struct GitSettings {
     pub branch_button: bool,
     /// Worktree button next to it.
     pub worktree_button: bool,
+    /// Marks next to lines changed since the last commit.
+    pub gutter: bool,
 }
 
 impl Default for GeneralSettings {
@@ -141,6 +143,7 @@ impl Default for GitSettings {
         Self {
             branch_button: true,
             worktree_button: true,
+            gutter: true,
         }
     }
 }
@@ -613,6 +616,7 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 [git]
 # branch_button = true
 # worktree_button = true
+# gutter = true             # полоски у изменённых строк
 
 # Свои настройки для языка:
 # [languages.Rust]
