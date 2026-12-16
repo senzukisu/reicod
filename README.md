@@ -134,8 +134,6 @@ one in Settings → Appearance.
 </tr>
 </table>
 
-<sub>The pictures are rendered by <code>scripts/promo.py</code> in ReiCod's colors and fonts.</sub>
-
 ## 📦 Install
 
 **Installer.** Download `ReiCod-Setup-0.2.2.exe` from the
@@ -175,8 +173,6 @@ You need Rust 1.100+ (`rustup update stable`) and the MSVC toolchain on Windows.
 cargo run --release -- C:\path\to\project
 cargo test --workspace
 ```
-
-`scripts/release.ps1` builds the installer and the portable zip into `dist\`.
 
 </details>
 

@@ -134,8 +134,6 @@ SQL и других. Нужен ещё один — положите папку 
 </tr>
 </table>
 
-<sub>Картинки нарисованы скриптом <code>scripts/promo.py</code> в цветах и шрифтах ReiCod.</sub>
-
 ## 📦 Установка
 
 **Установщик.** Скачайте `ReiCod-Setup-0.2.2.exe` из
@@ -174,8 +172,6 @@ ReiCod\
 cargo run --release -- C:\path\to\project
 cargo test --workspace
 ```
-
-`scripts/release.ps1` собирает установщик и portable-архив в `dist\`.
 
 </details>
 
