@@ -516,6 +516,19 @@ impl TitleBar {
             }
         };
         list = list.child(header).child(separator());
+        if signed_in {
+            list = list
+                .child(item(
+                    "account-profile",
+                    t(
+                        "Просмотреть свой профиль на сайте",
+                        "View your profile on the website",
+                    ),
+                    Box::new(ws::OpenWebProfile),
+                    cx,
+                ))
+                .child(separator());
+        }
         list = list
             .child(item(
                 "account-settings",
