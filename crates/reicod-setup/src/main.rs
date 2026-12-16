@@ -550,7 +550,10 @@ fn checkbox(
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let uninstall = args.iter().any(|a| a == "--uninstall");
+    // uninstall.exe is this same program; opened by hand it has no flag,
+    // so its own name says what it's for
+    let uninstall = args.iter().any(|a| a == "--uninstall")
+        || std::env::current_exe().is_ok_and(|exe| install::is_uninstaller(&exe));
     let update = args
         .iter()
         .position(|a| a == "--update")

@@ -30,6 +30,12 @@ pub struct Options {
     pub explorer: Option<String>,
 }
 
+/// Whether this copy of the setup program is the installed `uninstall.exe`.
+pub fn is_uninstaller(exe: &Path) -> bool {
+    exe.file_name()
+        .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(UNINSTALL_EXE))
+}
+
 pub fn default_dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
@@ -272,6 +278,16 @@ fn register(dir: &Path, size: usize) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_the_uninstaller_by_name() {
+        assert!(is_uninstaller(Path::new(r"C:\Games\ReiCod\uninstall.exe")));
+        assert!(is_uninstaller(Path::new(r"C:\Games\ReiCod\Uninstall.EXE")));
+        assert!(!is_uninstaller(Path::new(
+            r"C:\Downloads\ReiCod-Setup-0.3.0.exe"
+        )));
+        assert!(!is_uninstaller(Path::new(r"C:\Games\ReiCod\reicod.exe")));
+    }
 
     #[test]
     fn installs_and_removes_into_a_folder() {
