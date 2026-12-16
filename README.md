@@ -17,7 +17,7 @@ growing into an Obsidian-style notes app that understands your code.
 
 ### [⬇ Download for Windows](https://github.com/senzukisu/reicod/releases/latest)
 
-[Tour](#-a-quick-tour) · [Install](#-install) · [Roadmap](#-roadmap) · [Docs](#-docs) · [Русский 🇷🇺](docs/ru/README.md)
+[Website](https://senzukisu.github.io/reicod/) · [Tour](#-a-quick-tour) · [Install](#-install) · [Roadmap](#-roadmap) · [Docs](#-docs) · [Русский 🇷🇺](docs/ru/README.md)
 
 <br>
 
