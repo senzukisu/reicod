@@ -20,6 +20,10 @@ is one version: 0.3, 0.4 and so on. 0.2.2 is the last patch-style version.
 - New note (Ctrl+Alt+N) and notes by tag (Ctrl+Alt+T), nested tags like `#work/rust`.
 - **Git gutter:** a green bar for new lines, blue for changed, a red notch where lines
   were deleted, compared with the last commit.
+- **Debugger** over the Debug Adapter Protocol: breakpoints (F9 or a click on the line
+  numbers), F5 to start or continue, stepping, pause and stop, the call stack, a variables
+  tree and the program's output in a bottom panel. Python (debugpy), Rust/C/C++ (lldb-dap)
+  and Go (Delve) out of the box; `.reicod/debug.toml` for anything else.
 - **Discord status**, every line of it a template with variables like `{file}`,
   `{project}` and `{branch}`; images, buttons and the timer are yours to set too. A
   preview and a Reset button in Settings → Discord; it can be turned off.

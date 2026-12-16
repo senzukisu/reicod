@@ -169,6 +169,13 @@ fn bind_keys(preset: Preset, cx: &mut App) {
         ),
         ("ctrl-`", Box::new(ws::ToggleTerminal), Some(WORKSPACE)),
         ("ctrl-alt-n", Box::new(ws::NewNote), Some(WORKSPACE)),
+        ("f5", Box::new(ws::StartDebugging), Some(WORKSPACE)),
+        ("shift-f5", Box::new(ws::StopDebugging), Some(WORKSPACE)),
+        ("f6", Box::new(ws::PauseDebugging), Some(WORKSPACE)),
+        ("f10", Box::new(ws::StepOver), Some(WORKSPACE)),
+        ("f11", Box::new(ws::StepInto), Some(WORKSPACE)),
+        ("shift-f11", Box::new(ws::StepOut), Some(WORKSPACE)),
+        ("f9", Box::new(editor::ToggleBreakpoint), Some(EDITOR)),
         (
             "ctrl-alt-b",
             Box::new(ws::ToggleNotesPanel),

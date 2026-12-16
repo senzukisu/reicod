@@ -114,6 +114,28 @@ endpoint = "http://localhost:11434"
 API keys never go into the file. Instead you name an environment variable, and the
 settings window shows whether it's set.
 
+## Debugging
+
+F5 starts the debugger. Without a config it guesses from the open file: a `.py` file runs
+under **debugpy** (`pip install debugpy`), a Rust project is built with `cargo build` and
+runs under **lldb-dap** (from LLVM), Go runs under **Delve** (`dlv`). Anything else, or
+arguments and environment, goes in `.reicod/debug.toml` in the project; the first
+configuration is the one F5 runs:
+
+```toml
+[[configuration]]
+name = "Server"
+adapter = "python"          # python | lldb | go
+program = "app/main.py"     # relative to the project
+args = ["--port", "8000"]
+cwd = "."
+env = { DEBUG = "1" }
+stop_on_entry = false
+build = ["cargo", "build"]  # optional, runs first
+```
+
+Breakpoints stay on their line numbers while you edit; move them by hand if lines shift.
+
 ## Discord status
 
 While Discord runs on the same computer, your profile shows what you're doing in ReiCod.

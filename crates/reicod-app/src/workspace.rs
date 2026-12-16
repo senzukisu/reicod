@@ -50,6 +50,13 @@ actions!(
         CheckForUpdates,
         ToggleNotesPanel,
         TogglePreview,
+        StartDebugging,
+        StopDebugging,
+        PauseDebugging,
+        StepOver,
+        StepInto,
+        StepOut,
+        ToggleDebugPanel,
         NewNote,
         SearchTags
     ]
@@ -122,6 +129,18 @@ pub fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
             Box::new(ToggleNotesPanel),
         ),
         (t("Терминал", "Terminal"), Box::new(ToggleTerminal)),
+        (
+            t("Начать отладку / продолжить", "Start debugging / continue"),
+            Box::new(StartDebugging),
+        ),
+        (
+            t("Остановить отладку", "Stop debugging"),
+            Box::new(StopDebugging),
+        ),
+        (
+            t("Панель отладки", "Debug panel"),
+            Box::new(ToggleDebugPanel),
+        ),
         (t("Новый терминал", "New terminal"), Box::new(NewTerminal)),
         (t("Сменить тему", "Toggle theme"), Box::new(ToggleTheme)),
         (
@@ -187,6 +206,8 @@ pub struct Workspace {
     preview: Entity<crate::markdown_preview::MarkdownPreview>,
     preview_open: bool,
     tree_open: bool,
+    debug_panel: Entity<crate::debugger::DebugPanel>,
+    debug_open: bool,
 }
 
 impl Workspace {
@@ -245,6 +266,19 @@ impl Workspace {
             },
         ));
 
+        let debug_panel = cx.new(crate::debugger::DebugPanel::new);
+        subscriptions.push(
+            cx.subscribe_in(
+                &debug_panel,
+                window,
+                |this, _, event, window, cx| match event {
+                    crate::debugger::DebugPanelEvent::Show(path, line) => {
+                        this.open_file_at(path.clone(), *line, window, cx);
+                    }
+                },
+            ),
+        );
+
         let pane = cx.new(|cx| Pane::new(window, cx));
         let mut this = Self {
             focus_handle: cx.focus_handle(),
@@ -265,6 +299,8 @@ impl Workspace {
             preview,
             preview_open: false,
             tree_open: true,
+            debug_panel,
+            debug_open: false,
         };
         this.watch_pane(&pane, window, cx);
         this
@@ -564,6 +600,66 @@ impl Workspace {
             // not indexed yet: don't paint everything as missing
             None => true,
         }
+    }
+
+    /// F5: start, or continue when paused.
+    fn start_debugging(&mut self, _: &StartDebugging, _: &mut Window, cx: &mut Context<Self>) {
+        self.debug_open = true;
+        let panel = self.debug_panel.clone();
+        if panel.read(cx).is_stopped() {
+            panel.update(cx, |p, cx| p.command("continue", cx));
+        } else if !panel.read(cx).is_active() {
+            let file = self.active_editor(cx).and_then(|e| e.read(cx).path());
+            let root = self.file_tree.read(cx).root_path().or_else(|| {
+                file.as_ref()
+                    .and_then(|f| f.parent())
+                    .map(Path::to_path_buf)
+            });
+            match root {
+                Some(root) => panel.update(cx, |p, cx| p.start(root, file, cx)),
+                None => {
+                    self.message = Some(
+                        t(
+                            "Сначала откройте папку (Ctrl+O)",
+                            "Open a folder first (Ctrl+O)",
+                        )
+                        .into(),
+                    );
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn stop_debugging(&mut self, _: &StopDebugging, _: &mut Window, cx: &mut Context<Self>) {
+        self.debug_panel.update(cx, |p, cx| p.stop(cx));
+    }
+
+    fn pause_debugging(&mut self, _: &PauseDebugging, _: &mut Window, cx: &mut Context<Self>) {
+        self.debug_panel.update(cx, |p, cx| p.command("pause", cx));
+    }
+
+    fn step_over(&mut self, _: &StepOver, _: &mut Window, cx: &mut Context<Self>) {
+        self.step("next", cx);
+    }
+
+    fn step_into(&mut self, _: &StepInto, _: &mut Window, cx: &mut Context<Self>) {
+        self.step("stepIn", cx);
+    }
+
+    fn step_out(&mut self, _: &StepOut, _: &mut Window, cx: &mut Context<Self>) {
+        self.step("stepOut", cx);
+    }
+
+    fn step(&mut self, command: &'static str, cx: &mut Context<Self>) {
+        if self.debug_panel.read(cx).is_stopped() {
+            self.debug_panel.update(cx, |p, cx| p.command(command, cx));
+        }
+    }
+
+    fn toggle_debug_panel(&mut self, _: &ToggleDebugPanel, _: &mut Window, cx: &mut Context<Self>) {
+        self.debug_open = !self.debug_open;
+        cx.notify();
     }
 
     fn toggle_file_tree(
@@ -903,6 +999,13 @@ impl Workspace {
                     self.notes_open,
                 ));
         }
+        end = end.child(button(
+            "sb-debug",
+            "icons/bug.svg",
+            t("Отладка", "Debugger"),
+            Box::new(ToggleDebugPanel),
+            self.debug_open,
+        ));
         end = end.child(button(
             "sb-terminal",
             "icons/terminal.svg",
@@ -1388,6 +1491,13 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_notes_panel))
             .on_action(cx.listener(Self::toggle_preview))
             .on_action(cx.listener(Self::toggle_file_tree))
+            .on_action(cx.listener(Self::start_debugging))
+            .on_action(cx.listener(Self::stop_debugging))
+            .on_action(cx.listener(Self::pause_debugging))
+            .on_action(cx.listener(Self::step_over))
+            .on_action(cx.listener(Self::step_into))
+            .on_action(cx.listener(Self::step_out))
+            .on_action(cx.listener(Self::toggle_debug_panel))
             .on_action(cx.listener(Self::open_web_profile))
             .on_action(cx.listener(Self::new_note))
             .on_action(cx.listener(Self::search_tags))
@@ -1432,6 +1542,16 @@ impl Render for Workspace {
                                     .children(self.render_preview(cx))
                                     .children(self.render_notes_panel(cx)),
                             )
+                            .when(self.debug_open, |el| {
+                                el.child(
+                                    div()
+                                        .h(px(crate::debugger::DEFAULT_HEIGHT))
+                                        .flex_none()
+                                        .border_t_1()
+                                        .border_color(theme.border)
+                                        .child(self.debug_panel.clone()),
+                                )
+                            })
                             .when(self.terminal_open, |el| {
                                 el.child(
                                     div()

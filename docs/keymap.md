@@ -37,6 +37,16 @@ listed [below](#presets); everything else stays the same.
 | `Ctrl+Alt+T` | Notes by tag |
 | `Ctrl+Alt+B` | Show / hide the note panel |
 
+## Debugger
+
+| Keys | Action |
+|---|---|
+| `F9`, or a click on the line numbers | Set / clear a breakpoint |
+| `F5` | Start debugging, or continue when paused |
+| `Shift+F5` | Stop |
+| `F6` | Pause |
+| `F10` / `F11` / `Shift+F11` | Step over / into / out |
+
 ## Tabs and splits
 
 | Keys | Action |

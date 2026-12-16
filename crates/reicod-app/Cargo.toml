@@ -30,6 +30,7 @@ unicode-segmentation.workspace = true
 anyhow.workspace = true
 toml_edit.workspace = true
 async-channel.workspace = true
+serde_json.workspace = true
 sys-locale.workspace = true
 log.workspace = true
 env_logger.workspace = true

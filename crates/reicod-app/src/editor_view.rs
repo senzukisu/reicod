@@ -68,6 +68,7 @@ actions!(
         MoveLineUp,
         MoveLineDown,
         FollowLink,
+        ToggleBreakpoint,
         CompletionNext,
         CompletionPrev,
         ConfirmCompletion,
@@ -175,6 +176,9 @@ impl EditorView {
                 .inspect_err(|err| log::error!("{err}"))
                 .ok()
         });
+        // breakpoints and the stopped line live in a global
+        cx.observe_global::<crate::debugger::DebugState>(|_, cx| cx.notify())
+            .detach();
         // one cheap timer per editor; only the focused one repaints
         let blink = cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(BLINK_INTERVAL).await;
@@ -426,6 +430,13 @@ impl EditorView {
             }
         });
         self.completion = None;
+    }
+
+    fn toggle_breakpoint(&mut self, _: &ToggleBreakpoint, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(path) = self.path() {
+            let line = self.state.buffer().char_to_line(self.state.cursor());
+            crate::debugger::toggle_breakpoint(path, line, cx);
+        }
     }
 
     fn follow_link(&mut self, _: &FollowLink, _: &mut Window, cx: &mut Context<Self>) {
@@ -771,6 +782,18 @@ impl EditorView {
     ) {
         window.focus(&self.focus_handle, cx);
         let idx = self.index_for_point(event.position);
+        // a click on the line numbers sets or clears a breakpoint
+        let in_gutter = self
+            .layout
+            .as_ref()
+            .is_some_and(|l| event.position.x < l.text_bounds.left() - px(TEXT_PADDING_LEFT));
+        if in_gutter && event.click_count == 1 {
+            if let Some(path) = self.path() {
+                let line = self.state.buffer().char_to_line(idx);
+                crate::debugger::toggle_breakpoint(path, line, cx);
+                return;
+            }
+        }
         if event.modifiers.secondary(cx) && event.click_count == 1 && self.is_note() {
             if let Some(target) = self.link_at(idx) {
                 cx.emit(EditorEvent::FollowLink(target));
@@ -1128,6 +1151,7 @@ impl Render for EditorView {
             .on_action(cx.listener(Self::find))
             .on_action(cx.listener(Self::find_and_replace))
             .on_action(cx.listener(Self::follow_link))
+            .on_action(cx.listener(Self::toggle_breakpoint))
             .size_full()
             .flex()
             .flex_col()
@@ -1239,6 +1263,9 @@ struct PrepaintState {
     search_matches: Vec<PaintQuad>,
     active_line: Option<PaintQuad>,
     gutter_marks: Vec<PaintQuad>,
+    /// The stopped line's background, then breakpoint dots.
+    debug_line: Option<PaintQuad>,
+    breakpoints: Vec<PaintQuad>,
     blame: Option<(ShapedLine, Point<Pixels>)>,
     cursor: Option<PaintQuad>,
 }
@@ -1557,6 +1584,43 @@ impl Element for EditorElement {
             }
         }
 
+        // debugger: red dots on breakpoint lines, a yellow band where it stopped
+        let path = editor.path();
+        let dot = (line_height * 0.55).min(px(10.));
+        let breakpoints = path
+            .as_deref()
+            .map(|p| crate::debugger::breakpoints(p, cx))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|l| (first_line..last_line).contains(l))
+            .map(|line| {
+                let top = text_bounds.top() + line_height * line as f32 - scroll.y
+                    + (line_height - dot) / 2.;
+                fill(
+                    Bounds::new(point(bounds.left() + px(6.), top), size(dot, dot)),
+                    theme.error,
+                )
+                .corner_radii(dot / 2.)
+            })
+            .collect();
+        let debug_line = path
+            .as_deref()
+            .and_then(|p| crate::debugger::stopped_line(p, cx))
+            .filter(|l| (first_line..last_line).contains(l))
+            .map(|line| {
+                let top = text_bounds.top() + line_height * line as f32 - scroll.y;
+                fill(
+                    Bounds::new(
+                        point(bounds.left(), top),
+                        size(bounds.size.width, line_height),
+                    ),
+                    Hsla {
+                        a: 0.22,
+                        ..theme.search_match
+                    },
+                )
+            });
+
         // git gutter: a thin bar at the left edge, a notch where lines were deleted
         let mut gutter_marks = Vec::new();
         for hunk in &editor.hunks {
@@ -1589,6 +1653,8 @@ impl Element for EditorElement {
         }
 
         PrepaintState {
+            debug_line,
+            breakpoints,
             blame,
             gutter_marks,
             line_height,
@@ -1627,6 +1693,12 @@ impl Element for EditorElement {
 
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             if let Some(q) = prepaint.active_line.take() {
+                window.paint_quad(q);
+            }
+            if let Some(q) = prepaint.debug_line.take() {
+                window.paint_quad(q);
+            }
+            for q in prepaint.breakpoints.drain(..) {
                 window.paint_quad(q);
             }
             for q in prepaint.gutter_marks.drain(..) {
