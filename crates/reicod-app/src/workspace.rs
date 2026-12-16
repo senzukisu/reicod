@@ -39,7 +39,11 @@ actions!(
         OpenChangelog,
         ReportIssue,
         SwitchBranch,
-        SwitchWorktree
+        SwitchWorktree,
+        OpenKeymapSettings,
+        OpenExtensions,
+        SignIn,
+        SignOut
     ]
 );
 
@@ -99,6 +103,14 @@ pub fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
             Box::new(SwitchBranch),
         ),
         (t("Worktree", "Switch worktree"), Box::new(SwitchWorktree)),
+        (
+            t("Войти через GitHub", "Sign in with GitHub"),
+            Box::new(SignIn),
+        ),
+        (
+            t("Выйти из GitHub", "Sign out of GitHub"),
+            Box::new(SignOut),
+        ),
         (t("О ReiCod", "About ReiCod"), Box::new(About)),
         (t("Документация", "Documentation"), Box::new(OpenDocs)),
         (
@@ -140,7 +152,7 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let title_bar = cx.new(|_| TitleBar::new());
+        let title_bar = cx.new(TitleBar::new);
         let file_tree = cx.new(FileTreePanel::new);
 
         let subscriptions = vec![
@@ -732,13 +744,28 @@ impl Workspace {
     }
 
     fn about(&mut self, _: &About, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(workspace) = window.window_handle().downcast::<Workspace>() {
-            crate::settings_window::open_page(
-                workspace,
-                Some(crate::settings_window::ABOUT_PAGE),
-                cx,
-            );
-        }
+        open_settings_page(crate::settings_window::ABOUT_PAGE, window, cx);
+    }
+
+    fn open_keymap_settings(
+        &mut self,
+        _: &OpenKeymapSettings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        open_settings_page(crate::settings_window::KEYMAP_PAGE, window, cx);
+    }
+
+    fn open_extensions(&mut self, _: &OpenExtensions, window: &mut Window, cx: &mut Context<Self>) {
+        open_settings_page(crate::settings_window::EXTENSIONS_PAGE, window, cx);
+    }
+
+    fn sign_in(&mut self, _: &SignIn, _: &mut Window, cx: &mut Context<Self>) {
+        crate::account::account(cx).update(cx, |account, cx| account.sign_in(cx));
+    }
+
+    fn sign_out(&mut self, _: &SignOut, _: &mut Window, cx: &mut Context<Self>) {
+        crate::account::account(cx).update(cx, |account, cx| account.sign_out(cx));
     }
 
     fn open_docs(&mut self, _: &OpenDocs, _: &mut Window, cx: &mut Context<Self>) {
@@ -932,6 +959,10 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_terminal))
             .on_action(cx.listener(Self::new_terminal))
             .on_action(cx.listener(Self::about))
+            .on_action(cx.listener(Self::open_keymap_settings))
+            .on_action(cx.listener(Self::open_extensions))
+            .on_action(cx.listener(Self::sign_in))
+            .on_action(cx.listener(Self::sign_out))
             .on_action(cx.listener(Self::open_docs))
             .on_action(cx.listener(Self::open_keymap_docs))
             .on_action(cx.listener(Self::open_changelog))
@@ -997,5 +1028,11 @@ impl Render for Workspace {
                     .justify_center()
                     .child(modal.picker.clone())
             }))
+    }
+}
+
+fn open_settings_page(page: usize, window: &mut Window, cx: &mut App) {
+    if let Some(workspace) = window.window_handle().downcast::<Workspace>() {
+        crate::settings_window::open_page(workspace, Some(page), cx);
     }
 }

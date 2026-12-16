@@ -27,6 +27,8 @@ struct OpenSettingsWindow(WindowHandle<SettingsWindow>);
 
 impl Global for OpenSettingsWindow {}
 
+pub const KEYMAP_PAGE: usize = 4;
+pub const EXTENSIONS_PAGE: usize = 5;
 /// Index of the About page.
 pub const ABOUT_PAGE: usize = 7;
 const PAGE_COUNT: usize = 8;

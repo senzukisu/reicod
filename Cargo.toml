@@ -6,6 +6,7 @@ members = [
     "crates/reicod-settings",
     "crates/reicod-syntax",
     "crates/reicod-terminal",
+    "crates/reicod-github",
     "crates/reicod-ui",
     "crates/reicod-workspace",
 ]
@@ -23,6 +24,7 @@ reicod-editor = { path = "crates/reicod-editor" }
 reicod-settings = { path = "crates/reicod-settings" }
 reicod-syntax = { path = "crates/reicod-syntax" }
 reicod-terminal = { path = "crates/reicod-terminal" }
+reicod-github = { path = "crates/reicod-github" }
 reicod-ui = { path = "crates/reicod-ui" }
 reicod-workspace = { path = "crates/reicod-workspace" }
 
@@ -36,6 +38,8 @@ unicode-segmentation = "1.12"
 ignore = "0.4"
 thiserror = "2"
 anyhow = "1"
+ureq = { version = "3.6.0", features = ["json"] }
+serde_json = "1.0.157"
 serde = { version = "1", features = ["derive"] }
 toml = "1.2"
 toml_edit = "0.25"

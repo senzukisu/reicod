@@ -13,6 +13,7 @@ use gpui::{
 };
 use reicod_ui::theme;
 
+use crate::account::State as AccountState;
 use crate::i18n::t;
 use crate::{editor_view as editor, pane, workspace as ws, Quit};
 
@@ -141,17 +142,29 @@ pub struct TitleBar {
     /// Linked worktree folder, or `None` for the main checkout.
     worktree: Option<SharedString>,
     open_menu: Option<usize>,
+    account_open: bool,
+    _account: gpui::Subscription,
     /// Where each menu name was drawn last frame; dropdowns open under them.
     menu_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
 }
 
 impl TitleBar {
-    pub fn new() -> Self {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let account = crate::account::account(cx);
+        let observe = cx.observe(&account, |this, account, cx| {
+            // the sign-in code shows in the account menu: open it when one arrives
+            if matches!(account.read(cx).state, AccountState::Waiting(_)) {
+                this.account_open = true;
+            }
+            cx.notify();
+        });
         Self {
             project: None,
             branch: None,
             worktree: None,
             open_menu: None,
+            account_open: false,
+            _account: observe,
             menu_bounds: Rc::default(),
         }
     }
@@ -172,9 +185,290 @@ impl TitleBar {
     }
 
     pub fn close_menu(&mut self, cx: &mut Context<Self>) {
-        if self.open_menu.take().is_some() {
+        let account_open = std::mem::take(&mut self.account_open);
+        if self.open_menu.take().is_some() || account_open {
             cx.notify();
         }
+    }
+
+    fn render_account_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = theme(cx).clone();
+        let account = crate::account::account(cx);
+        let account = account.read(cx);
+        let content = match (&account.state, account.avatar()) {
+            (_, Some(avatar)) => gpui::img(avatar)
+                .size(px(22.))
+                .rounded_full()
+                .into_any_element(),
+            (AccountState::SignedIn { user, .. }, None) => avatar_letter(&user.login, &theme),
+            (AccountState::Loading, _) => div()
+                .text_color(theme.text_muted)
+                .child("…")
+                .into_any_element(),
+            _ => div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(person_icon(cx))
+                .child(t("Войти", "Sign in"))
+                .into_any_element(),
+        };
+        button("account", cx)
+            .mr_1()
+            .when(self.account_open, |b| b.bg(theme.element_selected))
+            .child(content)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.open_menu = None;
+                this.account_open = !this.account_open;
+                cx.notify();
+            }))
+    }
+
+    fn render_account_menu(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = theme(cx).clone();
+        let account = crate::account::account(cx);
+        let mut key_context = KeyContext::default();
+        key_context.add(ws::KEY_CONTEXT);
+
+        let item = |id: &'static str,
+                    label: &'static str,
+                    action: Box<dyn Action>,
+                    cx: &mut Context<Self>| {
+            div()
+                .id(id)
+                .h(px(28.))
+                .mx_1()
+                .px_3()
+                .rounded_sm()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_6()
+                .text_color(theme.text)
+                .hover(|el| el.bg(theme.element_hover))
+                .child(label)
+                .child(Shortcut {
+                    action: action.boxed_clone(),
+                    context: key_context.clone(),
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.close_menu(cx);
+                    window.dispatch_action(action.boxed_clone(), cx);
+                }))
+        };
+        let separator = || div().my_1().h(px(1.)).bg(theme.border);
+
+        let mut list = div()
+            .id("account-menu")
+            .occlude()
+            .w(px(300.))
+            .py_1()
+            .flex()
+            .flex_col()
+            .bg(theme.panel_background)
+            .border_1()
+            .border_color(theme.border)
+            .rounded_md()
+            .shadow_lg();
+
+        let (header, signed_in): (gpui::AnyElement, bool) = match &account.read(cx).state {
+            AccountState::SignedIn { user, avatar } => {
+                let picture = match avatar {
+                    Some(avatar) => gpui::img(avatar.clone())
+                        .size(px(36.))
+                        .rounded_full()
+                        .into_any_element(),
+                    None => avatar_letter(&user.login, &theme),
+                };
+                let profile = user.html_url.clone();
+                (
+                    div()
+                        .id("account-profile")
+                        .mx_1()
+                        .px_3()
+                        .py_2()
+                        .rounded_sm()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .cursor_pointer()
+                        .hover(|el| el.bg(theme.element_hover))
+                        .child(picture)
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .min_w_0()
+                                .child(div().text_color(theme.text).child(user.login.clone()))
+                                .child(div().text_xs().text_color(theme.text_muted).child(
+                                    user.name.clone().unwrap_or_else(|| {
+                                        t("Профиль на GitHub", "GitHub profile").into()
+                                    }),
+                                )),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.close_menu(cx);
+                            cx.open_url(&profile);
+                        }))
+                        .into_any_element(),
+                    true,
+                )
+            }
+            AccountState::Waiting(code) => {
+                let uri = code.verification_uri.clone();
+                let user_code = code.user_code.clone();
+                (
+                    div()
+                        .px_4()
+                        .py_3()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_color(theme.text)
+                                .child(t("Вход через GitHub", "Sign in with GitHub")),
+                        )
+                        .child(div().text_sm().text_color(theme.text_muted).child(t(
+                            "Код скопирован. Вставьте его на открывшейся странице GitHub:",
+                            "The code is copied. Paste it on the GitHub page that just opened:",
+                        )))
+                        .child(
+                            div()
+                                .py_2()
+                                .flex()
+                                .justify_center()
+                                .rounded_md()
+                                .bg(theme.element_selected)
+                                .text_2xl()
+                                .font_family(theme.buffer_font_family.clone())
+                                .text_color(theme.text_accent)
+                                .child(user_code.clone()),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .gap_2()
+                                .child(
+                                    small_button(
+                                        "account-open-page",
+                                        t("Открыть страницу", "Open page"),
+                                        &theme,
+                                    )
+                                    .on_click(move |_, _, cx| cx.open_url(&uri)),
+                                )
+                                .child(
+                                    small_button("account-copy", t("Копировать", "Copy"), &theme)
+                                        .on_click(move |_, _, cx| {
+                                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                                user_code.clone(),
+                                            ))
+                                        }),
+                                )
+                                .child(
+                                    small_button("account-cancel", t("Отмена", "Cancel"), &theme)
+                                        .on_click(|_, _, cx| {
+                                            let account = crate::account::account(cx);
+                                            account.update(cx, |account, cx| account.cancel(cx));
+                                        }),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child(t("Ждём подтверждения…", "Waiting for GitHub…")),
+                        )
+                        .into_any_element(),
+                    false,
+                )
+            }
+            AccountState::Loading => (
+                div()
+                    .px_4()
+                    .py_3()
+                    .text_color(theme.text_muted)
+                    .child(t("Подключаемся к GitHub…", "Connecting to GitHub…"))
+                    .into_any_element(),
+                false,
+            ),
+            AccountState::SignedOut => {
+                let error = account.read(cx).error.clone();
+                (
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .px_4()
+                                .pt_2()
+                                .pb_1()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child(t(
+                                    "Аккаунт нужен для синхронизации, PR и ИИ-агентов в следующих версиях.",
+                                    "An account will power sync, pull requests and AI agents in later versions.",
+                                )),
+                        )
+                        .child(item("account-sign-in", t("Войти через GitHub", "Sign in with GitHub"), Box::new(ws::SignIn), cx))
+                        .children(error.map(|error| {
+                            div().px_4().py_1().text_xs().text_color(theme.error).child(error)
+                        }))
+                        .into_any_element(),
+                    false,
+                )
+            }
+        };
+        list = list.child(header).child(separator());
+        list = list
+            .child(item(
+                "account-settings",
+                t("Настройки", "Settings"),
+                Box::new(ws::OpenSettings),
+                cx,
+            ))
+            .child(item(
+                "account-keymap",
+                t("Горячие клавиши", "Keymap"),
+                Box::new(ws::OpenKeymapSettings),
+                cx,
+            ))
+            .child(item(
+                "account-theme",
+                t("Сменить тему", "Toggle theme"),
+                Box::new(ws::ToggleTheme),
+                cx,
+            ))
+            .child(item(
+                "account-extensions",
+                t("Расширения", "Extensions"),
+                Box::new(ws::OpenExtensions),
+                cx,
+            ));
+        if signed_in {
+            list = list.child(separator()).child(item(
+                "account-sign-out",
+                t("Выйти", "Sign out"),
+                Box::new(ws::SignOut),
+                cx,
+            ));
+        }
+
+        let width = window.viewport_size().width;
+        let buttons = if cfg!(target_os = "macos") {
+            8.
+        } else {
+            46. * 3. + 4.
+        };
+        deferred(
+            anchored()
+                .anchor(Anchor::TopRight)
+                .position_mode(AnchoredPositionMode::Window)
+                .position(point(width - px(buttons), px(HEIGHT + 2.)))
+                .snap_to_window_with_margin(px(8.))
+                .child(list),
+        )
+        .with_priority(2)
     }
 
     fn render_menu_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -380,10 +674,14 @@ impl Render for TitleBar {
                         })
                     }),
             )
+            .child(self.render_account_button(cx))
             .when(!cfg!(target_os = "macos"), |bar| {
                 bar.child(window_buttons(window, cx))
             })
-            .when(self.open_menu.is_some(), |bar| {
+            .when(self.account_open, |bar| {
+                bar.child(self.render_account_menu(window, cx))
+            })
+            .when(self.open_menu.is_some() || self.account_open, |bar| {
                 bar.child(self.render_overlay(window, cx))
             })
     }
@@ -493,4 +791,52 @@ pub fn window_buttons(window: &mut Window, cx: &App) -> impl IntoElement {
             button("maximize", max, WindowControlArea::Max)
         })
         .child(button("close", close, WindowControlArea::Close))
+}
+
+/// First letter of the login in a circle, until the avatar arrives.
+fn avatar_letter(login: &str, theme: &reicod_ui::Theme) -> gpui::AnyElement {
+    let letter: String = login
+        .chars()
+        .next()
+        .map(|c| c.to_uppercase().collect())
+        .unwrap_or_default();
+    div()
+        .size(px(22.))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(theme.element_selected)
+        .text_xs()
+        .text_color(theme.text)
+        .child(letter)
+        .into_any_element()
+}
+
+/// Person icon for the signed-out state.
+fn person_icon(cx: &App) -> impl IntoElement {
+    let font = icon_font(cx);
+    div()
+        .when(!font.is_empty(), |el| el.font_family(font))
+        .text_size(px(13.))
+        .child(if font.is_empty() { "◯" } else { "\u{E77B}" })
+}
+
+fn small_button(
+    id: &'static str,
+    label: &'static str,
+    theme: &reicod_ui::Theme,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .px_2()
+        .py_0p5()
+        .rounded_sm()
+        .border_1()
+        .border_color(theme.border)
+        .text_sm()
+        .text_color(theme.text)
+        .cursor_pointer()
+        .hover(|el| el.bg(theme.element_hover))
+        .child(label)
 }

@@ -17,6 +17,14 @@ pub struct Settings {
     pub languages: BTreeMap<String, LanguageSettings>,
     pub terminal: TerminalSettings,
     pub ai: AiSettings,
+    pub github: GithubSettings,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GithubSettings {
+    /// Client ID of your own GitHub OAuth app (device flow enabled).
+    pub client_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -181,6 +189,7 @@ impl Default for Settings {
             languages: BTreeMap::new(),
             terminal: TerminalSettings::default(),
             ai: AiSettings::default(),
+            github: GithubSettings::default(),
         }
     }
 }
@@ -372,6 +381,9 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 # keymap = "jetbrains"      # vscode | jetbrains | sublime
 # font_family = "Segoe UI"
 # font_size = 13
+
+[github]
+# client_id = "Ov23li..."   # своё OAuth-приложение с device flow; без него вход идёт через gh CLI
 
 [editor]
 # font_family = "JetBrains Mono"
