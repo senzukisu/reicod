@@ -1,71 +1,73 @@
 # Changelog
 
-Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/). До 1.0 каждый этап
-плана — минорная версия, исправления — патч.
+[Русская версия](docs/ru/CHANGELOG.md). The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, every stage
+of the roadmap is a minor version and fixes are patches.
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-12-16
+
+### Added
+- **Installer.** `ReiCod-Setup.exe` installs into a folder you choose. The program,
+  its `data` folder with your settings and `uninstall.exe` sit side by side. It adds
+  Start menu and desktop shortcuts and an *Apps & features* entry. A portable zip
+  is also available.
+- If there's a `data` folder next to `reicod.exe`, settings live there.
+- **English and Russian interface** (`[ui] language`, follows the system by default).
+- **Sign in with GitHub.** Your avatar shows in the title bar, and clicking it opens
+  the account menu. The token is kept in the system keychain.
+- **Branch, stash and worktree switcher** in the title bar.
+- **Keymap presets:** VS Code, JetBrains, Sublime Text (`[ui] keymap`).
+- Delete, duplicate and move line commands.
+- Settings pages: Terminal, Keyboard shortcuts, About ReiCod.
+- JetBrains Mono ships with the app and is the default editor font.
+- A Help menu: docs, shortcuts, what's new, report a bug.
+
+### Fixed
+- The settings window no longer cuts off content on the right.
+- Menus show shortcuts as written. On a Russian layout `Ctrl+,` used to show as
+  `ctrl-shift-.`.
+- Menus open below the title bar instead of covering it.
+
 ## [0.2.0] — 2026-12-16
 
-### Добавлено
-- Подсветка синтаксиса на tree-sitter: Rust, TOML, JSON, Python, JavaScript,
-  TypeScript, TSX. Язык определяется по расширению и виден в строке состояния.
-- Языки описываются в `languages/<имя>/config.toml`, подсветку можно заменить
-  своим `highlights.scm`.
-- Настройки в `settings.toml` (`%APPDATA%\ReiCod` на Windows), применяются сразу
-  после сохранения. Комментарии в файле сохраняются, когда настройки меняются из окна.
-- Окно настроек (`Ctrl+,`): тема, шрифты и размеры, межстрочный интервал, ширина
-  табуляции, языки (включение, расширения файлов, свой Tab), свои языки из папки
-  `languages`, список ИИ-агентов (Anthropic, OpenAI, OpenAI-совместимые, Ollama, ACP).
-- Окно открывается развёрнутым.
-- Окно настроек в стиле Zed: поиск по всем настройкам, дерево разделов, выпадающие
-  списки, кнопка «Изменить в settings.toml». `reicod --settings` открывает его сразу.
-- Поле ввода текста (`TextInput`) на ядре редактора, с поддержкой IME.
-- Иконка приложения.
-- Ещё 22 языка: C, C++, C#, Go, Java, Kotlin, HTML, CSS, Markdown, YAML, Shell,
-  PowerShell, Lua, PHP, Ruby, SQL, Swift, Zig, Scala, Haskell, XML, Elixir.
-- Вкладки: `Ctrl+W` закрывает, `Ctrl+Tab` / `Ctrl+PageDown` переключают, средняя
-  кнопка мыши закрывает, вкладки перетаскиваются. Точка — несохранённый файл.
-- Сплиты: `Ctrl+\` вправо, `Ctrl+K Ctrl+\` вниз; вкладку можно перетащить в
-  другую панель.
-- Палитра команд (`Ctrl+Shift+P`, `F1`) с подписями клавиш.
-- Открытие файла по имени (`Ctrl+P`), нечёткий поиск по проекту.
-- Поиск и замена в файле (`Ctrl+F`, `Ctrl+H`): регистр, слово целиком, регулярные
-  выражения с группами `$1`; «Заменить все» отменяется одним `Ctrl+Z`.
-- Терминал (`` Ctrl+` ``): вкладки, цвета, полноэкранные программы, вставка
-  `Ctrl+V`. Оболочка и шрифт настраиваются в `[terminal]`.
-
-### Изменено
-- `Ctrl+K Ctrl+T` сохраняет выбранную тему в настройках.
-- При закрытии окна с несколькими несохранёнными файлами спрашивается один раз.
-- Терминал перенесён из 0.8 в 0.2.
+### Added
+- Syntax highlighting with tree-sitter for 29 languages. The language is picked by
+  file extension and shown in the status bar.
+- Languages are folders with `config.toml`, and you can replace the highlighting with
+  your own `highlights.scm`.
+- `settings.toml`, applied as soon as it's saved. Comments survive edits made from the
+  settings window.
+- A Zed-style settings window (`Ctrl+,`) with search, sections and dropdowns. It covers
+  theme, fonts, line height, tab size, per-language options, custom languages and
+  AI agents.
+- Tabs (drag to reorder, middle-click to close) and splits (`Ctrl+\`, `Ctrl+K Ctrl+\`).
+- Command palette (`Ctrl+Shift+P`) and fuzzy file finder (`Ctrl+P`).
+- Find and replace (`Ctrl+F`, `Ctrl+H`) with case, whole word and regex (`$1` groups).
+- Built-in terminal (`` Ctrl+` ``), with tabs, colors and full-screen programs.
+- App icon; the window opens maximized.
 
 ## [0.1.1] — 2026-12-15
 
-### Добавлено
-- Заголовок окна в стиле Zed: меню ☰ (ReiCod, Файл, Правка, Вид) с подписями клавиш,
-  имя проекта и текущая git-ветка.
-- `Esc` закрывает меню.
-
-### Изменено
-- Комментарии в коде и документация стали короче.
+### Added
+- A Zed-style title bar: the ☰ menu with shortcuts, the project name and the git branch.
 
 ## [0.1.0] — 2026-12-15
 
-Первая версия: окно, дерево файлов, редактор одного файла.
+The first version: a window, a file tree and an editor.
 
-### Добавлено
-- Буфер на ropey с сохранением CRLF и BOM и атомарной записью.
-- Курсор и выделение по графемам, словам и строкам, умный Home, автоотступ.
-- Undo/redo по словам, IME-композиция одним шагом.
-- Редактор на своём GPUI-элементе: номера строк, текущая строка, прокрутка,
-  выделение мышью (двойной клик — слово, тройной — строка).
-- Ввод через системный input handler: любые раскладки, IME, панель эмодзи.
-- Дерево файлов с учётом `.gitignore` и управлением с клавиатуры.
-- Строка состояния, вопрос о несохранённых изменениях, Ctrl+O.
-- Тёмная и светлая темы, свой заголовок окна.
+### Added
+- A rope buffer that keeps CRLF and BOM and saves atomically.
+- Grapheme-aware cursor and selection, smart Home, auto-indent.
+- Word-level undo/redo; an IME composition is one step.
+- Custom GPUI editor element: line numbers, current line, mouse selection.
+- Text input through the system input handler: any layout, IME, emoji panel.
+- A `.gitignore`-aware file tree you can drive from the keyboard.
+- Dark and light themes.
 
-[Unreleased]: https://github.com/senzukisu/reicod/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/senzukisu/reicod/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/senzukisu/reicod/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/senzukisu/reicod/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/senzukisu/reicod/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/senzukisu/reicod/releases/tag/v0.1.0

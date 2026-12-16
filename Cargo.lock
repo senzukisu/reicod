@@ -4085,7 +4085,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "reicod-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -4108,7 +4108,7 @@ dependencies = [
 
 [[package]]
 name = "reicod-editor"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "regex",
  "ropey",
@@ -4118,7 +4118,7 @@ dependencies = [
 
 [[package]]
 name = "reicod-github"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4127,7 +4127,7 @@ dependencies = [
 
 [[package]]
 name = "reicod-settings"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "thiserror",
@@ -4137,7 +4137,7 @@ dependencies = [
 
 [[package]]
 name = "reicod-setup"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "gpui",
@@ -4149,7 +4149,7 @@ dependencies = [
 
 [[package]]
 name = "reicod-syntax"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "reicod-editor",
  "ropey",
@@ -4189,21 +4189,21 @@ dependencies = [
 
 [[package]]
 name = "reicod-terminal"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "alacritty_terminal",
 ]
 
 [[package]]
 name = "reicod-ui"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "gpui",
 ]
 
 [[package]]
 name = "reicod-workspace"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ignore",
 ]

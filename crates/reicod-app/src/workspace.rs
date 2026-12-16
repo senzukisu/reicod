@@ -787,7 +787,7 @@ impl Workspace {
     }
 
     fn open_changelog(&mut self, _: &OpenChangelog, _: &mut Window, cx: &mut Context<Self>) {
-        cx.open_url(&format!("{REPO_URL}/blob/main/CHANGELOG.md"));
+        cx.open_url(&format!("{REPO_URL}/blob/main/{}", changelog_path()));
     }
 
     fn report_issue(&mut self, _: &ReportIssue, _: &mut Window, cx: &mut Context<Self>) {
@@ -1034,5 +1034,14 @@ impl Render for Workspace {
 fn open_settings_page(page: usize, window: &mut Window, cx: &mut App) {
     if let Some(workspace) = window.window_handle().downcast::<Workspace>() {
         crate::settings_window::open_page(workspace, Some(page), cx);
+    }
+}
+
+/// The changelog in the interface language.
+pub fn changelog_path() -> &'static str {
+    if crate::i18n::is_ru() {
+        "docs/ru/CHANGELOG.md"
+    } else {
+        "CHANGELOG.md"
     }
 }

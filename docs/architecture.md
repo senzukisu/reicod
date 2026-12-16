@@ -1,97 +1,116 @@
-# Архитектура
+# 🏗 Architecture
 
-Всё, что можно проверить без окна, лежит в крейтах без зависимости от GPUI и покрыто
-тестами. UI только переводит события в вызовы ядра и рисует результат. Заодно, если
-GPUI (он ещё до 1.0) сломает API, переписывать придётся только `reicod-app`.
+[Русская версия](ru/architecture.md)
 
-```
+Anything that can be checked without a window lives in crates that don't depend on
+GPUI, and it has tests. The UI only turns events into calls to that core and draws
+the result. A side benefit: GPUI is still pre-1.0, so if its API breaks, only
+`reicod-app` needs rewriting.
+
+```text
 reicod-app ──► reicod-ui ──► gpui
      │
      ├──► reicod-editor      ropey, unicode-segmentation
      ├──► reicod-syntax      tree-sitter (+ reicod-editor)
      ├──► reicod-settings    toml, toml_edit
      ├──► reicod-terminal    alacritty_terminal
-     └──► reicod-workspace   ignore
+     ├──► reicod-workspace   ignore, git
+     └──► reicod-github      ureq
+
+reicod-setup ──► reicod-ui   (the installer, embeds reicod.exe)
 ```
 
-| Крейт | Что там |
+| Crate | What's inside |
 |---|---|
-| `reicod-editor` | `Buffer`, `Selection`, `History`, `EditorState`, поиск |
-| `reicod-syntax` | реестр языков, разбор и подсветка |
-| `reicod-settings` | модель `settings.toml`, правка с сохранением комментариев |
-| `reicod-terminal` | оболочка в PTY, экран терминала, цвета, коды клавиш |
-| `reicod-workspace` | дерево файлов, раскладка сплитов, нечёткий поиск, git-ветка |
-| `reicod-ui` | тема |
-| `reicod-app` | окно, вкладки, редактор, дерево, палитра, терминал, клавиши |
+| `reicod-editor` | `Buffer`, `Selection`, `History`, `EditorState`, search, line commands |
+| `reicod-syntax` | language registry, parsing and highlighting |
+| `reicod-settings` | the `settings.toml` model, edits that keep comments, the data folder |
+| `reicod-terminal` | a shell in a PTY, the terminal screen, colors, key encoding |
+| `reicod-workspace` | file tree, split layout, fuzzy search, branches/stashes/worktrees |
+| `reicod-github` | device-flow sign-in, the user and avatar API |
+| `reicod-ui` | the theme |
+| `reicod-app` | window, tabs, editor, palette, terminal, settings, keys, i18n |
+| `reicod-setup` | installer and uninstaller |
 
-Новые крейты (`reicod-notes`, `reicod-index`, `reicod-git`, …)
-появятся, когда до них дойдёт дело.
+## Editor
 
-## Редактор
+**Buffer.** A `ropey::Rope`, so inserting in the middle of a big file is O(log n).
+Internally the text always uses `\n`. CRLF and BOM are remembered on open and written
+back on save. Saving goes through a temp file and a rename, so a crash mid-write can't
+truncate the file.
 
-**Буфер.** `ropey::Rope`: вставка в середину большого файла — O(log n). Внутри всегда
-`\n`; CRLF и BOM запоминаются при открытии и возвращаются при сохранении. Сохранение
-через временный файл + rename, чтобы падение посреди записи не обрезало файл.
+**Positions** are `char` indices. GPUI lays out lines in UTF-8 bytes and the system input
+works in UTF-16, so conversions happen only at those edges.
 
-**Позиции** — индексы `char`. GPUI раскладывает строки в байтах UTF-8, а системный ввод
-работает в UTF-16, поэтому конвертации есть только на границах (`Buffer::*_utf16`,
-`char_to_byte` в `editor_view.rs`).
+**The cursor** moves by grapheme, so it never lands inside `é` or an emoji.
 
-**Курсор** ходит по графемам, чтобы не встать внутрь `é` или эмодзи.
-
-**Undo** хранит правки, а не снимки. Набор подряд склеивается в один шаг, пробел,
-Enter, вставка и движение курсора начинают новый — поэтому Ctrl+Z отменяет по словам.
-IME-композиция целиком — один шаг.
+**Undo** stores edits, not snapshots. Consecutive typing is merged into one step; space,
+Enter, paste and cursor moves start a new one. An IME composition is one step.
 
 ## UI
 
-`EditorView` — entity с состоянием редактора и прокруткой. `EditorElement` каждый кадр
-раскладывает только видимые строки и сохраняет раскладку, чтобы переводить клики в
-позиции в тексте и показывать окно кандидатов IME в нужном месте.
+`EditorView` is an entity holding the editor state and scroll position. Each frame,
+`EditorElement` lays out only the visible lines and keeps that layout to map clicks to
+text positions and to place the IME candidate window.
 
-Текст приходит не из key-событий, а через `EntityInputHandler`: так работают любые
-раскладки, IME и Win+. без особых случаев. Клавиши-команды — это actions с контекстом
-(`Editor`, `FileTree`, `Workspace`), поэтому `↑` в дереве и в редакторе делает разное.
+Text comes through `EntityInputHandler`, not key events, so any layout, IME and the
+emoji panel work without special cases. Command keys are actions bound to contexts
+(`Editor`, `FileTree`, `Workspace`, …), which is why `↑` means different things in the
+tree and the editor. The keymap is rebuilt when the preset changes.
 
-Дерево файлов не знает про редактор: оно шлёт `FileTreeEvent::OpenFile`, а `Workspace`
-подписан на него. Меню в заголовке вызывает те же actions, что и горячие клавиши, и
-берёт подписи клавиш из keymap — разойтись они не могут.
+The title bar menus dispatch the same actions as the shortcuts and read their labels
+from the keymap, so the two can't drift apart. The labels come from the binding as
+written; GPUI's own display maps keys through the current layout, which on a Russian
+layout turned `Ctrl+,` into `ctrl-shift-.`.
 
-**Вкладки и сплиты.** `Pane` — ряд вкладок и активный редактор. Раскладка панелей —
-дерево строк и столбцов `PaneGroup<T>` в `reicod-workspace`; оно не знает про GPUI,
-поэтому разбиение и схлопывание проверяются тестами. Файл открыт не больше чем в одной
-вкладке: `Ctrl+P` по уже открытому файлу переключает на него.
+**Tabs and splits.** A `Pane` is a row of tabs. The layout is a tree of rows and columns,
+`PaneGroup<T>` in `reicod-workspace`. It knows nothing about GPUI, so splitting and
+collapsing are unit-tested.
 
-**Палитра и `Ctrl+P`.** Один `Picker` — поле ввода и список. Сопоставление —
-`fuzzy::search`: буквы запроса идут по порядку, начало слова и подряд идущие буквы
-ценятся выше, имя файла — выше папок. Команда из палитры выполняется там, где был
-фокус до её открытия.
+**Search.** A `SearchQuery` compiles to one regex (plain text is escaped). Matches are
+recomputed only when the query or the buffer version changes. *Replace all* is one
+undo step.
 
-**Поиск.** `SearchQuery` собирается в одно регулярное выражение (обычный текст
-экранируется). Совпадения пересчитываются, только когда меняется запрос или версия
-буфера. «Заменить все» — одна транзакция истории.
+**Language.** `t("рус", "eng")` picks a string by the current interface language. That
+language is a global flag set from `[ui] language` or the system locale.
 
-## Терминал
+## Git and GitHub
 
-`reicod-terminal` держит `alacritty_terminal::Term` (разбор VT-последовательностей,
-история) и его поток ввода-вывода с PTY (ConPTY на Windows). Наружу он отдаёт
-`Snapshot` — видимые клетки с уже посчитанными цветами — и принимает байты. Перевод
-клавиш в escape-последовательности (`keys::encode`) и таблица 256 цветов там же и
-покрыты тестами; один тест запускает настоящий процесс.
+The title bar reads the branch straight from `.git/HEAD`, with no process spawned.
+Branches, stashes and worktrees go through the `git` CLI (`git_cli.rs`), run off the UI
+thread and without a console window. Tests build throwaway repositories.
 
-`TerminalView` получает события из потока PTY через канал и перерисовывается пачкой.
-Размер в клетках считается из ширины символа `M` выбранного шрифта.
+Signing in uses the OAuth device flow, or the GitHub CLI token if there's no client ID.
+The token is stored with `cx.write_credentials`, which is the Windows Credential
+Manager on Windows.
 
-## Подсветка
+## Terminal
 
-Буфер ведёт журнал последних правок в байтах и точках (строка, столбец), и `Syntax`
-по нему делает `tree.edit` + инкрементальный разбор. Если журнал уже обрезан, дерево
-строится заново. Подсветка запрашивается только для видимых строк; пересекающиеся
-захваты сводятся в плоские отрезки: вложенный узел важнее внешнего, для одного узла
-побеждает первый шаблон (так рассчитаны запросы, которые идут с грамматиками).
+`reicod-terminal` owns an `alacritty_terminal::Term`, which handles VT parsing and
+scrollback, plus its I/O thread with the PTY (ConPTY on Windows). It hands out a
+`Snapshot` of visible cells with resolved colors and takes bytes back. Key encoding and
+the 256-color table live there too and are tested. One test runs a real process.
 
-## Настройки
+## Highlighting
 
-`SettingsStore` — global с текущими `Settings`. Файл перечитывается, когда окно
-получает фокус и когда settings.toml сохраняют в самом ReiCod. После загрузки
-пересобираются тема (шрифты тоже в ней) и реестр языков.
+The buffer keeps a log of recent edits in bytes and points. `Syntax` uses it for
+`tree.edit` plus an incremental reparse; if the log was trimmed, it reparses from
+scratch. Highlights are queried for visible lines only, and overlapping captures are
+flattened: an inner node wins over an outer one.
+
+## Settings
+
+`SettingsStore` is a global with the current `Settings`. The file is re-read when the
+window gets focus and when `settings.toml` is saved inside ReiCod. After a load the
+theme, the language registry, the interface language and the keymap are rebuilt.
+
+`config_dir()` prefers a `data` folder next to the executable. That's how the installer
+and the portable zip keep everything in one place.
+
+## Installer
+
+`reicod-setup` is a small GPUI app with `reicod.exe` embedded at build time. It copies
+the program into the chosen folder, creates `data\`, copies itself there as
+`uninstall.exe`, makes shortcuts through the Windows Script Host and writes an
+uninstall entry under `HKCU`. No admin rights are needed. The install and uninstall
+steps are plain functions with tests that use a temp folder.

@@ -876,7 +876,7 @@ impl SettingsWindow {
                             .child(link(
                                 "about-changes",
                                 t("Что нового", "What's new"),
-                                format!("{repo}/blob/main/CHANGELOG.md"),
+                                format!("{repo}/blob/main/{}", crate::workspace::changelog_path()),
                             ))
                             .child(link(
                                 "about-issue",

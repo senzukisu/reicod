@@ -1,97 +1,120 @@
-# Горячие клавиши
+# ⌨️ Keyboard shortcuts
 
-Заданы в `crates/reicod-app/src/keymap.rs`, позже переедут в `keymap.toml`.
+[Русская версия](ru/keymap.md)
 
-## Глобальные
+These are the defaults (the **VS Code** preset). To pick **JetBrains** or **Sublime Text**
+instead, go to Settings → Keyboard shortcuts → *Base keymap*, or set `keymap` under
+`[ui]` in `settings.toml`. The change applies right away. A preset only changes the keys
+listed [below](#presets); everything else stays the same.
 
-| Клавиши | Действие |
+> [!TIP]
+> Every command is in the palette (`Ctrl+Shift+P`) next to its current shortcut. When
+> unsure, start there.
+
+## Everywhere
+
+| Keys | Action |
 |---|---|
-| `Ctrl+Shift+P`, `F1` | Палитра команд |
-| `Ctrl+P` | Открыть файл по имени |
-| `` Ctrl+` `` | Показать / скрыть терминал |
-| `` Ctrl+Shift+` `` | Новый терминал |
-| `Ctrl+O` | Открыть папку |
-| `Ctrl+,` | Настройки |
-| `Ctrl+Shift+E` | Фокус на дерево файлов |
-| `Ctrl+K`, затем `Ctrl+T` | Тёмная / светлая тема |
-| `Ctrl+Q` | Выход |
-| `Esc` | Закрыть меню |
+| `Ctrl+Shift+P`, `F1` | Command palette |
+| `Ctrl+P` | Open a file by name |
+| `` Ctrl+` `` | Show / hide the terminal |
+| `` Ctrl+Shift+` `` | New terminal |
+| `Ctrl+O` | Open a folder |
+| `Ctrl+,` | Settings |
+| `Ctrl+Shift+E` | Focus the file tree |
+| `Ctrl+K`, then `Ctrl+T` | Dark / light theme |
+| `Ctrl+Q` | Quit |
+| `Esc` | Close a menu |
 
-## Вкладки и сплиты
+## Tabs and splits
 
-| Клавиши | Действие |
+| Keys | Action |
 |---|---|
-| `Ctrl+W` | Закрыть вкладку (в пустой панели — закрыть панель) |
-| `Ctrl+Tab`, `Ctrl+PageDown` | Следующая вкладка |
-| `Ctrl+Shift+Tab`, `Ctrl+PageUp` | Предыдущая вкладка |
-| `Ctrl+\` | Разделить вправо |
-| `Ctrl+K`, затем `Ctrl+\` | Разделить вниз |
-| Средняя кнопка мыши | Закрыть вкладку |
+| `Ctrl+W` | Close the tab (in an empty pane, close the pane) |
+| `Ctrl+Tab`, `Ctrl+PageDown` | Next tab |
+| `Ctrl+Shift+Tab`, `Ctrl+PageUp` | Previous tab |
+| `Ctrl+\` | Split right |
+| `Ctrl+K`, then `Ctrl+\` | Split down |
+| Middle click | Close a tab |
 
-## Палитра и `Ctrl+P`
+## Editor
 
-| Клавиши | Действие |
+| Keys | Action |
 |---|---|
-| `↑` / `↓` | Выбор |
-| `Enter` | Выполнить / открыть |
-| `Esc` | Закрыть |
+| Arrows | Move (with `Shift`, select) |
+| `Ctrl+←` / `Ctrl+→` | By word (with `Shift`, select) |
+| `Home` / `End` | Line start (first non-blank first) / line end |
+| `Ctrl+Home` / `Ctrl+End` | Start / end of the document |
+| `Ctrl+A` | Select all |
+| `Ctrl+Backspace` / `Ctrl+Delete` | Delete a word |
+| `Ctrl+Shift+K` | Delete line |
+| `Shift+Alt+↓` | Duplicate line |
+| `Alt+↑` / `Alt+↓` | Move line up / down |
+| `Ctrl+C` / `Ctrl+X` | Copy / cut (the whole line if nothing is selected) |
+| `Ctrl+V` | Paste |
+| `Ctrl+Z` | Undo |
+| `Ctrl+Shift+Z`, `Ctrl+Y` | Redo |
+| `Ctrl+S` | Save |
 
-## Поиск
+## Find and replace
 
-| Клавиши | Действие |
+| Keys | Action |
 |---|---|
-| `Ctrl+F` | Найти (выделенный текст подставляется в поле) |
-| `Ctrl+H` | Найти и заменить |
-| `Enter`, `F3` | Следующее совпадение |
-| `Shift+Enter`, `Shift+F3` | Предыдущее |
-| `Alt+C` / `Alt+W` / `Alt+R` | Регистр / слово целиком / регулярное выражение |
-| `Enter` в поле замены | Заменить и перейти к следующему |
-| `Ctrl+Alt+Enter` | Заменить все |
-| `Esc` | Закрыть поиск |
+| `Ctrl+F` | Find (the selection goes into the field) |
+| `Ctrl+H` | Find and replace |
+| `Enter`, `F3` | Next match |
+| `Shift+Enter`, `Shift+F3` | Previous match |
+| `Alt+C` / `Alt+W` / `Alt+R` | Match case / whole word / regex |
+| `Enter` in the replace field | Replace and go to the next one |
+| `Ctrl+Alt+Enter` | Replace all |
+| `Esc` | Close |
 
-## Терминал
+## Palette, file finder, branch switcher
 
-Все клавиши уходят в оболочку, кроме глобальных выше. `Ctrl+V` вставляет текст,
-колесо прокручивает историю (в `less`, `vim` и т. п. — стрелками).
-
-## Дерево файлов
-
-| Клавиши | Действие |
+| Keys | Action |
 |---|---|
-| `↑` / `↓` | Предыдущий / следующий элемент |
-| `→` | Раскрыть папку или перейти к первому вложенному элементу |
-| `←` | Свернуть папку или перейти к родителю |
-| `Enter`, `Space` | Открыть файл / раскрыть папку |
-| `Esc` | Вернуться в редактор |
-| `F5` | Перечитать дерево с диска |
+| `↑` / `↓` | Move the selection |
+| `Enter` | Run / open / switch |
+| `Esc` | Close |
 
-## Редактор
+## File tree
 
-| Клавиши | Действие |
+| Keys | Action |
 |---|---|
-| `←` `→` `↑` `↓` | Курсор (с `Shift` — выделение) |
-| `Ctrl+←` / `Ctrl+→` | По словам (с `Shift` — выделение) |
-| `Home` / `End` | Начало (сначала первый непробельный символ) / конец строки |
-| `Ctrl+Home` / `Ctrl+End` | Начало / конец документа |
-| `PageUp` / `PageDown` | На страницу |
-| `Ctrl+A` | Выделить всё |
-| `Backspace` / `Delete` | Удалить символ (графему) |
-| `Ctrl+Backspace` / `Ctrl+Delete` | Удалить слово |
-| `Enter` | Новая строка с сохранением отступа |
-| `Tab` | Пробелы до следующей позиции табуляции (4) |
-| `Ctrl+C` / `Ctrl+X` | Копировать / вырезать (без выделения — строку целиком) |
-| `Ctrl+V` | Вставить |
-| `Ctrl+Z` | Отменить |
-| `Ctrl+Shift+Z`, `Ctrl+Y` | Повторить |
-| `Ctrl+S` | Сохранить |
+| `↑` / `↓` | Previous / next item |
+| `→` / `←` | Expand / collapse, or go to the child / parent |
+| `Enter`, `Space` | Open a file / toggle a folder |
+| `Esc` | Back to the editor |
+| `F5` | Re-read from disk |
 
-## Мышь
+## Terminal
 
-| Действие | Результат |
+Every key goes to the shell except the global ones above. `Ctrl+V` pastes and the
+wheel scrolls back through the history. In `less`, `vim` and the like, the wheel sends
+arrow keys.
+
+## Presets
+
+| Action | VS Code | JetBrains | Sublime Text |
+|---|---|---|---|
+| Command palette | `Ctrl+Shift+P` | `Ctrl+Shift+A` | `Ctrl+Shift+P` |
+| Open a file | `Ctrl+P` | `Ctrl+Shift+N` | `Ctrl+P` |
+| Settings | `Ctrl+,` | `Ctrl+Alt+S` | `Ctrl+,` |
+| Terminal | `` Ctrl+` `` | `Alt+F12` | `` Ctrl+` `` |
+| File tree | `Ctrl+B` | `Alt+1` | `Ctrl+K Ctrl+B` |
+| Close tab | `Ctrl+W` | `Ctrl+F4` | `Ctrl+W` |
+| Next / previous tab | `Ctrl+Tab` | `Alt+→` / `Alt+←` | `Ctrl+PageDown` / `Ctrl+PageUp` |
+| Replace | `Ctrl+H` | `Ctrl+R` | `Ctrl+H` |
+| Delete line | `Ctrl+Shift+K` | `Ctrl+Y` | `Ctrl+Shift+K` |
+| Duplicate line | `Shift+Alt+↓` | `Ctrl+D` | `Ctrl+Shift+D` |
+| Move line | `Alt+↑` / `Alt+↓` | `Ctrl+Shift+↑` / `↓` | `Ctrl+Shift+↑` / `↓` |
+
+## Mouse
+
+| Action | Result |
 |---|---|
-| Клик | Поставить курсор |
-| `Shift` + клик | Расширить выделение |
-| Протягивание | Выделение |
-| Двойной клик | Выделить слово |
-| Тройной клик | Выделить строку |
-| Колесо / `Shift` + колесо | Вертикальная / горизонтальная прокрутка |
+| Click / `Shift`+click | Place the cursor / extend the selection |
+| Double / triple click | Select a word / a line |
+| Drag a tab | Reorder, or move it to another pane |
+| Click the branch in the title bar | Branches, stashes, worktrees |
+| Click the avatar | Account menu |

@@ -1,38 +1,218 @@
+<div align="center">
+
+<img src="assets/icon.png" width="112" alt="ReiCod">
+
 # ReiCod
 
-Редактор кода и заметок на Rust и [GPUI](https://gpui.rs). Идея — держать код и
-Markdown-заметки о нём в одном окне и связывать их: ссылки из заметок на функции,
-которые не ломаются при правках, заметки на ветку, TODO из кода как задачи.
+**Your code and the notes about it, in one fast window.**
 
-Сейчас готов редактор кода: вкладки и сплиты, подсветка 29 языков, поиск и
-замена, палитра команд, `Ctrl+P`, терминал и настройки. Заметки — следующий этап.
+A native code editor written in Rust and drawn on the GPU,<br>
+growing into an Obsidian-style notes app that understands your code.
 
-## Сборка
+[![Release](https://img.shields.io/github/v/release/senzukisu/reicod?style=flat-square&color=74ade8)](https://github.com/senzukisu/reicod/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/senzukisu/reicod/total?style=flat-square&color=a1c181)](https://github.com/senzukisu/reicod/releases)
+![Platform](https://img.shields.io/badge/platform-Windows-b477cf?style=flat-square)
+![Rust](https://img.shields.io/badge/rust-1.100%2B-d19a66?style=flat-square)
+[![License](https://img.shields.io/badge/license-MIT-6eb4bf?style=flat-square)](LICENSE)
 
-Нужен Rust 1.100+ (`rustup update stable`), на Windows — MSVC toolchain.
+### [⬇ Download for Windows](https://github.com/senzukisu/reicod/releases/latest)
+
+[Tour](#-a-quick-tour) · [Install](#-install) · [Roadmap](#-roadmap) · [Docs](#-docs) · [Русский 🇷🇺](docs/ru/README.md)
+
+<br>
+
+<img src="assets/promo/reicod-promo.gif" width="880" alt="ReiCod in action">
+
+<sub>Full clip: <a href="assets/promo/reicod-promo.mp4">reicod-promo.mp4</a></sub>
+
+</div>
+
+---
+
+## ✨ Why ReiCod
+
+Your code lives in an editor, and the thinking behind it ends up in Notion, Obsidian
+or a `notes.txt` nobody opens. ReiCod puts both in one window and is building the
+links between them. Notes will point at functions and survive refactors. Each branch
+gets its own note, and TODOs from the code become tasks.
+
+The editor comes first, though, and here's what already works:
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### ⚡ Fast by default
+Native Rust on [GPUI](https://gpui.rs), the GPU UI framework behind Zed. It opens
+instantly and stays smooth on big files: a rope buffer, incremental parsing, and
+only the visible lines get drawn.
+
+</td>
+<td width="50%" valign="top">
+
+### 🎨 29 languages
+Tree-sitter highlighting for Rust, Python, TypeScript, Go, C/C++, C#, Java, Kotlin,
+SQL and more. Need another? Drop a folder with `config.toml` and `highlights.scm`
+into `languages/`.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🧭 Gets out of your way
+Tabs, splits, the command palette, a fuzzy file finder, and find and replace with
+regex. Shortcut presets from **VS Code, JetBrains or Sublime Text**.
+
+</td>
+<td valign="top">
+
+### 🖥 Terminal built in
+`` Ctrl+` `` opens PowerShell, cmd, Git Bash or WSL right in your project. Colors,
+tabs and full-screen programs like `vim` and `htop` work.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🌿 Git in the title bar
+Switch or create branches, pop stashes and jump between worktrees. Sign in with
+GitHub and your avatar shows up top.
+
+</td>
+<td valign="top">
+
+### 🌍 English and Russian
+Both the interface and the docs. It follows your system language, or you can pick
+one in Settings → Appearance.
+
+</td>
+</tr>
+</table>
+
+## 👀 A quick tour
+
+<table>
+<tr>
+<td width="50%"><img src="assets/promo/editor.png" alt="Editor"></td>
+<td width="50%"><img src="assets/promo/palette.png" alt="Command palette"></td>
+</tr>
+<tr>
+<td align="center"><b>The editor.</b> JetBrains Mono built in, tree-sitter colors.</td>
+<td align="center"><b>Command palette.</b> <code>Ctrl+Shift+P</code>, every command with its keys.</td>
+</tr>
+<tr>
+<td><img src="assets/promo/terminal.png" alt="Terminal"></td>
+<td><img src="assets/promo/branches.png" alt="Branch switcher"></td>
+</tr>
+<tr>
+<td align="center"><b>Terminal.</b> Tabs, colors, your shell of choice.</td>
+<td align="center"><b>Branches.</b> Type a name to create one.</td>
+</tr>
+<tr>
+<td><img src="assets/promo/account.png" alt="Account menu"></td>
+<td><img src="assets/promo/shortcuts.png" alt="Keymap presets"></td>
+</tr>
+<tr>
+<td align="center"><b>GitHub account.</b> Avatar, profile, quick settings.</td>
+<td align="center"><b>Keymap presets.</b> Switch, and the keys change right away.</td>
+</tr>
+<tr>
+<td><img src="assets/promo/about.png" alt="About"></td>
+<td><img src="assets/promo/installer.png" alt="Installer"></td>
+</tr>
+<tr>
+<td align="center"><b>About.</b> Version, updates, where your files are.</td>
+<td align="center"><b>Installer.</b> Pick a folder, done.</td>
+</tr>
+</table>
+
+<sub>The pictures are rendered by <code>scripts/promo.py</code> in ReiCod's colors and fonts.</sub>
+
+## 📦 Install
+
+**Installer.** Download `ReiCod-Setup-0.2.1.exe` from the
+[latest release](https://github.com/senzukisu/reicod/releases/latest) and run it.
+Pick a folder (the default is `%LOCALAPPDATA%\Programs\ReiCod`), and everything stays
+inside it:
+
+```text
+ReiCod\
+├─ reicod.exe
+├─ uninstall.exe
+└─ data\          ← settings, languages, themes
+```
+
+To remove ReiCod, use *Settings → Apps* or run `uninstall.exe`. It asks whether to
+keep your settings.
+
+**Portable.** Unzip `ReiCod-0.2.1-portable.zip` anywhere, even onto a USB stick. Settings
+go into the `data` folder next to the program.
+
+> [!NOTE]
+> Windows 10 and 11 only for now. The code is cross-platform, and macOS and Linux
+> builds will follow once notes land.
+
+> [!TIP]
+> Windows SmartScreen may warn about a new, unsigned app. Click **More info → Run anyway**.
+
+<details>
+<summary><b>Build from source</b></summary>
+
+You need Rust 1.100+ (`rustup update stable`) and the MSVC toolchain on Windows.
 
 ```powershell
-cargo run -- C:\path\to\project
+cargo run --release -- C:\path\to\project
 cargo test --workspace
 ```
 
-## Документация
+`scripts/release.ps1` builds the installer and the portable zip into `dist\`.
 
-- [docs/architecture.md](docs/architecture.md) — как устроен код
-- [docs/stage-1.md](docs/stage-1.md) — что сделано в 0.1 и почему так
-- [docs/keymap.md](docs/keymap.md) — горячие клавиши
-- [docs/settings.md](docs/settings.md) — настройки и свои языки
-- [CHANGELOG.md](CHANGELOG.md)
+</details>
 
-## План
+## ⌨️ First steps
 
-| Версия | Что |
+| Keys | What |
 |---|---|
-| 0.1 | окно, дерево файлов, редактор, сохранение, IME ✅ |
-| 0.2 | подсветка (tree-sitter), вкладки, сплиты, палитра, Ctrl+P, поиск и замена, терминал, настройки: тема, шрифт, языки, ИИ-агенты ✅ |
-| 0.3 | заметки: vault, live preview, wiki-ссылки, backlinks, теги, индекс |
-| 0.4 | ссылки из заметок на код, якоря на символы, единый поиск |
-| 0.5 | TODO → задачи, заметки на ветку, журнал дня, синхронизация через git |
-| 0.6 | шаблоны, /-команды, быстрая заметка, свои темы |
-| 0.7 | LSP, панель ИИ-агента, запуск блоков кода в заметках |
-| 0.8 | граф заметок, миникарта, расширения (языки в WASM) |
+| `Ctrl+O` | Open a folder |
+| `Ctrl+P` | Open a file by name |
+| `Ctrl+Shift+P` | All commands |
+| `` Ctrl+` `` | Terminal |
+| `Ctrl+\` | Split right |
+| `Ctrl+,` | Settings |
+
+Coming from another editor? Go to Settings → **Keyboard shortcuts** → *Base keymap*.
+The full list is in [docs/keymap.md](docs/keymap.md).
+
+## 🗺 Roadmap
+
+| | Version | What |
+|:-:|---|---|
+| ✅ | **0.1** | Window, file tree, editor, IME |
+| ✅ | **0.2** | Highlighting, tabs, splits, palette, find & replace, terminal, settings |
+| ✅ | **0.2.1** | Installer, English UI, GitHub sign-in, git switcher, keymap presets |
+| 🔜 | **0.3** | **Notes:** vault, live preview, `[[wiki links]]`, backlinks, tags |
+| | 0.4 | Links from notes into code that survive refactors, one search for both |
+| | 0.5 | TODOs as tasks, a note per branch, daily notes, sync through git |
+| | 0.6 | Templates, `/` commands, quick note, **custom themes** |
+| | 0.7 | LSP, an AI agent panel, running code blocks from notes |
+| | 0.8 | Note graph, minimap, **extensions** (languages, themes and commands in WASM) |
+
+## 📚 Docs
+
+- [Keyboard shortcuts](docs/keymap.md)
+- [Settings and custom languages](docs/settings.md)
+- [How the code is organized](docs/architecture.md)
+- [Changelog](CHANGELOG.md)
+- 🇷🇺 [Документация на русском](docs/ru/README.md)
+
+## 🤝 Contributing
+
+Found a bug or missing something? [Open an issue](https://github.com/senzukisu/reicod/issues/new).
+In ReiCod, Help → *Report a bug* leads to the same place.
+
+<div align="center">
+<br>
+<sub>MIT licensed · JetBrains Mono under the SIL Open Font License · made with 🦀</sub>
+</div>

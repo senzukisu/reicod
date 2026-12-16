@@ -1,0 +1,218 @@
+<div align="center">
+
+<img src="../../assets/icon.png" width="112" alt="ReiCod">
+
+# ReiCod
+
+**Код и заметки о нём — в одном быстром окне.**
+
+Нативный редактор кода на Rust с отрисовкой на видеокарте,<br>
+который вырастает в заметки в духе Obsidian, понимающие ваш код.
+
+[![Release](https://img.shields.io/github/v/release/senzukisu/reicod?style=flat-square&color=74ade8)](https://github.com/senzukisu/reicod/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/senzukisu/reicod/total?style=flat-square&color=a1c181)](https://github.com/senzukisu/reicod/releases)
+![Platform](https://img.shields.io/badge/platform-Windows-b477cf?style=flat-square)
+![Rust](https://img.shields.io/badge/rust-1.100%2B-d19a66?style=flat-square)
+[![License](https://img.shields.io/badge/license-MIT-6eb4bf?style=flat-square)](../../LICENSE)
+
+### [⬇ Скачать для Windows](https://github.com/senzukisu/reicod/releases/latest)
+
+[Обзор](#-коротко-в-картинках) · [Установка](#-установка) · [План](#-план) · [Документация](#-документация) · [English 🇬🇧](../../README.md)
+
+<br>
+
+<img src="../../assets/promo/reicod-promo.gif" width="880" alt="ReiCod в работе">
+
+<sub>Целиком: <a href="../../assets/promo/reicod-promo.mp4">reicod-promo.mp4</a></sub>
+
+</div>
+
+---
+
+## ✨ Зачем ReiCod
+
+Код живёт в редакторе, а мысли о нём — в Notion, Obsidian или в `notes.txt`, который
+никто не открывает. ReiCod держит и то и другое в одном окне и учится связывать их:
+ссылки из заметок на функции, которые не ломаются при рефакторинге, заметка на ветку,
+TODO из кода как задачи.
+
+Но сначала — редактор. Вот что уже работает:
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### ⚡ Быстрый с порога
+Rust и [GPUI](https://gpui.rs) — интерфейс на видеокарте, как в Zed. Открывается
+мгновенно и не тормозит на больших файлах: rope-буфер, инкрементальный разбор,
+рисуются только видимые строки.
+
+</td>
+<td width="50%" valign="top">
+
+### 🎨 29 языков
+Подсветка tree-sitter для Rust, Python, TypeScript, Go, C/C++, C#, Java, Kotlin,
+SQL и других. Нужен ещё один — положите папку с `config.toml` и `highlights.scm`
+в `languages/`.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🧭 Не мешает работать
+Вкладки, сплиты, палитра команд, нечёткий поиск файлов, поиск и замена с regex.
+Пресеты клавиш **VS Code, JetBrains или Sublime Text**.
+
+</td>
+<td valign="top">
+
+### 🖥 Встроенный терминал
+`` Ctrl+` `` открывает PowerShell, cmd, Git Bash или WSL прямо в проекте. Цвета,
+вкладки, полноэкранные программы вроде `vim` и `htop` работают.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🌿 Git в заголовке
+Переключайте и создавайте ветки, применяйте stash, переходите между worktree.
+Войдите через GitHub — и наверху появится ваш аватар.
+
+</td>
+<td valign="top">
+
+### 🌍 Русский и английский
+И интерфейс, и документация. По умолчанию как в системе, сменить можно в
+Настройки → Внешний вид.
+
+</td>
+</tr>
+</table>
+
+## 👀 Коротко в картинках
+
+<table>
+<tr>
+<td width="50%"><img src="../../assets/promo/editor.png" alt="Редактор"></td>
+<td width="50%"><img src="../../assets/promo/palette.png" alt="Палитра команд"></td>
+</tr>
+<tr>
+<td align="center"><b>Редактор.</b> Встроенный JetBrains Mono, подсветка tree-sitter.</td>
+<td align="center"><b>Палитра команд.</b> <code>Ctrl+Shift+P</code>, все команды с клавишами.</td>
+</tr>
+<tr>
+<td><img src="../../assets/promo/terminal.png" alt="Terminal"></td>
+<td><img src="../../assets/promo/branches.png" alt="Branch switcher"></td>
+</tr>
+<tr>
+<td align="center"><b>Терминал.</b> Вкладки, цвета, любая оболочка.</td>
+<td align="center"><b>Ветки.</b> Введите имя — создастся новая.</td>
+</tr>
+<tr>
+<td><img src="../../assets/promo/account.png" alt="Account menu"></td>
+<td><img src="../../assets/promo/shortcuts.png" alt="Keymap presets"></td>
+</tr>
+<tr>
+<td align="center"><b>Аккаунт GitHub.</b> Аватар, профиль, быстрые настройки.</td>
+<td align="center"><b>Пресеты клавиш.</b> Переключили — клавиши сменились сразу.</td>
+</tr>
+<tr>
+<td><img src="../../assets/promo/about.png" alt="About"></td>
+<td><img src="../../assets/promo/installer.png" alt="Installer"></td>
+</tr>
+<tr>
+<td align="center"><b>О программе.</b> Версия, обновления, где лежат файлы.</td>
+<td align="center"><b>Установщик.</b> Выбрали папку — готово.</td>
+</tr>
+</table>
+
+<sub>Картинки нарисованы скриптом <code>scripts/promo.py</code> в цветах и шрифтах ReiCod.</sub>
+
+## 📦 Установка
+
+**Установщик.** Скачайте `ReiCod-Setup-0.2.1.exe` из
+[последнего релиза](https://github.com/senzukisu/reicod/releases/latest) и запустите.
+Выберите папку (по умолчанию `%LOCALAPPDATA%\Programs\ReiCod`) — всё будет лежать в ней:
+
+```text
+ReiCod\
+├─ reicod.exe
+├─ uninstall.exe
+└─ data\          ← настройки, языки, темы
+```
+
+Удалить — через *Параметры → Приложения* или `uninstall.exe`. Он спросит, оставить
+ли настройки.
+
+**Portable.** Распакуйте `ReiCod-0.2.1-portable.zip` куда угодно, хоть на флешку.
+Настройки сохраняются в папку `data` рядом с программой.
+
+> [!NOTE]
+> Пока только Windows 10 и 11. Код кроссплатформенный, сборки для macOS и Linux
+> появятся после заметок.
+
+> [!TIP]
+> SmartScreen может предупредить о новой неподписанной программе: **Подробнее → Выполнить в любом случае**.
+
+<details>
+<summary><b>Сборка из исходников</b></summary>
+
+Нужен Rust 1.100+ (`rustup update stable`) и MSVC toolchain на Windows.
+
+```powershell
+cargo run --release -- C:\path\to\project
+cargo test --workspace
+```
+
+`scripts/release.ps1` собирает установщик и portable-архив в `dist\`.
+
+</details>
+
+## ⌨️ Первые шаги
+
+| Клавиши | Что |
+|---|---|
+| `Ctrl+O` | Открыть папку |
+| `Ctrl+P` | Открыть файл по имени |
+| `Ctrl+Shift+P` | Все команды |
+| `` Ctrl+` `` | Терминал |
+| `Ctrl+\` | Разделить вправо |
+| `Ctrl+,` | Настройки |
+
+Переходите с другого редактора? Настройки → **Горячие клавиши** → *Как в редакторе*.
+Полный список — в [keymap.md](keymap.md).
+
+## 🗺 План
+
+| | Версия | Что |
+|:-:|---|---|
+| ✅ | **0.1** | Окно, дерево файлов, редактор, IME |
+| ✅ | **0.2** | Подсветка, вкладки, сплиты, палитра, поиск и замена, терминал, настройки |
+| ✅ | **0.2.1** | Установщик, английский интерфейс, вход через GitHub, ветки, пресеты клавиш |
+| 🔜 | **0.3** | **Заметки:** хранилище, live preview, `[[вики-ссылки]]`, обратные ссылки, теги |
+| | 0.4 | Ссылки из заметок на код, переживающие рефакторинг, общий поиск |
+| | 0.5 | TODO как задачи, заметка на ветку, журнал дня, синхронизация через git |
+| | 0.6 | Шаблоны, `/`-команды, быстрая заметка, **свои темы** |
+| | 0.7 | LSP, панель ИИ-агента, запуск блоков кода из заметок |
+| | 0.8 | Граф заметок, миникарта, **расширения** (языки, темы и команды в WASM) |
+
+## 📚 Документация
+
+- [Горячие клавиши](keymap.md)
+- [Настройки и свои языки](settings.md)
+- [Как устроен код](architecture.md)
+- [Что сделано в 0.1 и почему так](stage-1.md)
+- [История изменений](CHANGELOG.md)
+- 🇬🇧 [English docs](../../README.md)
+
+## 🤝 Участие
+
+Нашли ошибку или чего-то не хватает? [Создайте issue](https://github.com/senzukisu/reicod/issues/new).
+В ReiCod туда же ведёт Справка → *Сообщить об ошибке*.
+
+<div align="center">
+<br>
+<sub>Лицензия MIT · JetBrains Mono — SIL Open Font License · сделано на 🦀</sub>
+</div>
