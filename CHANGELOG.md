@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-16
+
 ### Добавлено
 - Подсветка синтаксиса на tree-sitter: Rust, TOML, JSON, Python, JavaScript,
   TypeScript, TSX. Язык определяется по расширению и виден в строке состояния.
@@ -22,9 +24,21 @@
 - Иконка приложения.
 - Ещё 22 языка: C, C++, C#, Go, Java, Kotlin, HTML, CSS, Markdown, YAML, Shell,
   PowerShell, Lua, PHP, Ruby, SQL, Swift, Zig, Scala, Haskell, XML, Elixir.
+- Вкладки: `Ctrl+W` закрывает, `Ctrl+Tab` / `Ctrl+PageDown` переключают, средняя
+  кнопка мыши закрывает, вкладки перетаскиваются. Точка — несохранённый файл.
+- Сплиты: `Ctrl+\` вправо, `Ctrl+K Ctrl+\` вниз; вкладку можно перетащить в
+  другую панель.
+- Палитра команд (`Ctrl+Shift+P`, `F1`) с подписями клавиш.
+- Открытие файла по имени (`Ctrl+P`), нечёткий поиск по проекту.
+- Поиск и замена в файле (`Ctrl+F`, `Ctrl+H`): регистр, слово целиком, регулярные
+  выражения с группами `$1`; «Заменить все» отменяется одним `Ctrl+Z`.
+- Терминал (`` Ctrl+` ``): вкладки, цвета, полноэкранные программы, вставка
+  `Ctrl+V`. Оболочка и шрифт настраиваются в `[terminal]`.
 
 ### Изменено
 - `Ctrl+K Ctrl+T` сохраняет выбранную тему в настройках.
+- При закрытии окна с несколькими несохранёнными файлами спрашивается один раз.
+- Терминал перенесён из 0.8 в 0.2.
 
 ## [0.1.1] — 2026-12-15
 
@@ -51,6 +65,7 @@
 - Строка состояния, вопрос о несохранённых изменениях, Ctrl+O.
 - Тёмная и светлая темы, свой заголовок окна.
 
-[Unreleased]: https://github.com/senzukisu/reicod/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/senzukisu/reicod/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/senzukisu/reicod/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/senzukisu/reicod/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/senzukisu/reicod/releases/tag/v0.1.0

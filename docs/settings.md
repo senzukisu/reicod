@@ -25,6 +25,12 @@ tab_size = 4
 path_suffixes = ["pyx"]     # в дополнение к встроенным
 enabled = true
 
+[terminal]
+shell = "pwsh.exe"          # по умолчанию PowerShell 7, если есть, иначе Windows PowerShell
+args = ["-NoLogo"]
+font_family = "Cascadia Mono" # по умолчанию шрифт редактора
+font_size = 13
+
 [ai]
 default_agent = "Claude"
 
