@@ -2082,16 +2082,16 @@ impl SettingsWindow {
                             "Notes: [[links]], backlinks, tags, preview. Debugger, git by the lines, Discord.",
                         ), 0),
                         stage("0.4 – 0.5", t(
-                            "Связи кода и заметок, TODO, ежедневные заметки.",
-                            "Code ↔ notes links, TODOs, daily notes.",
+                            "Связи кода и заметок, миникарта, git-панель, синхронизация через GitHub. TODO, журнал дня.",
+                            "Code ↔ notes links, minimap, git panel, sync through GitHub. TODOs, daily notes.",
                         ), 1),
                         stage("0.6 – 0.8", t(
                             "Шаблоны, темы, LSP, ИИ-агент, граф, расширения на WASM.",
                             "Templates, themes, LSP, AI agent, graph, WASM extensions.",
                         ), 2),
                         stage("0.9 – 1.0", t(
-                            "Совместная работа и публикация заметок. Стабильная версия для Windows, macOS и Linux.",
-                            "Working together, publishing notes. A stable release for Windows, macOS and Linux.",
+                            "Совместное редактирование. Стабильная версия для Windows, macOS и Linux.",
+                            "Live co-editing. A stable release for Windows, macOS and Linux.",
                         ), 2),
                     ],
                 },

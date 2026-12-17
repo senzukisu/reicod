@@ -214,12 +214,12 @@ The full list is in [docs/keymap.md](docs/keymap.md).
 | ✅ | **0.2** | Highlighting, tabs, splits, palette, find & replace, terminal, settings |
 | ✅ | **0.2.2** | Installer, auto-updates, English UI, GitHub sign-in, git switcher, keymap presets |
 | ✅ | **0.3** «Marginalia» | **Notes:** `[[wiki links]]`, backlinks, tags, live preview. **Debugger** over DAP. **Git gutter** and inline blame. *Open with ReiCod* in Explorer. Discord status |
-| 🔜 | **0.4** | Links from notes into code that survive refactors, one search for both |
-| | 0.5 | TODOs as tasks, a note per branch, daily notes, sync through git |
+| 🔜 | **0.4** «Tether» | Links from notes into code that survive refactors, one search for both. **Minimap** and scrollbars. **Git panel:** staging, commits, history, conflicts. **Sync** through your GitHub account: settings and notes on every computer, your ReiCod profile on the website, publishing notes |
+| | 0.5 | TODOs as tasks, a note per branch, daily notes |
 | | 0.6 | Templates, `/` commands, quick note, **custom themes** |
 | | 0.7 | LSP, an AI agent panel, running code blocks from notes |
-| | 0.8 | Note graph, minimap, **extensions** (languages, themes and commands in WASM) |
-| | 0.9 «Commons» | Working together: settings sync through your GitHub account, live co-editing with a link, publishing notes to your profile on the website, a git panel and pull request reviews |
+| | 0.8 | Note graph, **extensions** (languages, themes and commands in WASM) |
+| | 0.9 «Commons» | Working together: live co-editing with a link, pull request reviews in the editor |
 | | 1.0 «Keystone» | Stable: macOS and Linux builds, speed targets checked in CI, a frozen format for settings, links and extensions, import from Obsidian and VS Code, screen reader support |
 
 ## 📚 Docs
