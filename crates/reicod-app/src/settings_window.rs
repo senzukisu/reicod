@@ -1933,21 +1933,6 @@ impl SettingsWindow {
                 })
                 .child(text)
         };
-        let languages = LanguageRegistry::builtin().languages().count();
-        let fact = |value: String, label: &'static str| {
-            div()
-                .flex_1()
-                .p_3()
-                .flex()
-                .flex_col()
-                .gap_0p5()
-                .rounded_md()
-                .bg(theme.background)
-                .border_1()
-                .border_color(theme.border)
-                .child(div().text_lg().child(value))
-                .child(div().text_xs().text_color(theme.text_muted).child(label))
-        };
         let hero = div()
             .mt_6()
             .rounded_lg()
@@ -1960,76 +1945,53 @@ impl SettingsWindow {
                 div().h(px(2.)).w_full().bg(theme.text_accent.opacity(0.7)),
             )
             .child(
-                div()
-                    .p_6()
-                    .flex()
-                    .flex_col()
-                    .gap_5()
-                    .child(
-                        div().flex().items_center().gap_6().child(icon).child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_2()
-                                        .child(div().text_2xl().child("ReiCod"))
-                                        .child(chip(VERSION.to_owned(), false))
-                                        .child(chip(format!("«{}»", crate::RELEASE_NAME), true)),
-                                )
-                                .child(div().text_color(theme.text_muted).child(t(
-                                    "Код и заметки о нём — в одном быстром окне.",
-                                    "Your code and the notes about it, in one fast window.",
-                                )))
-                                .child(
-                                    div()
-                                        .pt_1()
-                                        .flex()
-                                        .flex_wrap()
-                                        .gap_2()
-                                        .child(link(
-                                            "about-site",
-                                            t("Сайт", "Website"),
-                                            "https://senzukisu.github.io/reicod/".to_owned(),
-                                        ))
-                                        .child(link("about-github", "GitHub", repo.to_owned()))
-                                        .child(link(
-                                            "about-changes",
-                                            t("Что нового", "What's new"),
-                                            format!(
-                                                "{repo}/blob/main/{}",
-                                                crate::workspace::changelog_path()
-                                            ),
-                                        ))
-                                        .child(link(
-                                            "about-issue",
-                                            t("Сообщить об ошибке", "Report a bug"),
-                                            format!("{repo}/issues/new"),
-                                        )),
-                                ),
-                        ),
-                    )
-                    .child(
+                div().p_6().flex().flex_col().gap_5().child(
+                    div().flex().items_center().gap_6().child(icon).child(
                         div()
                             .flex()
-                            .gap_3()
-                            .child(fact(
-                                languages.to_string(),
-                                t("языков из коробки", "languages built in"),
-                            ))
-                            .child(fact(
-                                "Rust".into(),
-                                t("и ни строчки JavaScript", "and not a line of JavaScript"),
-                            ))
-                            .child(fact(
-                                "GPU".into(),
-                                t("рисует видеокарта", "drawn by the graphics card"),
-                            ))
-                            .child(fact("MIT".into(), t("открытый код", "open source"))),
+                            .flex_col()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(div().text_2xl().child("ReiCod"))
+                                    .child(chip(VERSION.to_owned(), false))
+                                    .child(chip(format!("«{}»", crate::RELEASE_NAME), true)),
+                            )
+                            .child(div().text_color(theme.text_muted).child(t(
+                                "Код и заметки о нём — в одном быстром окне.",
+                                "Your code and the notes about it, in one fast window.",
+                            )))
+                            .child(
+                                div()
+                                    .pt_1()
+                                    .flex()
+                                    .flex_wrap()
+                                    .gap_2()
+                                    .child(link(
+                                        "about-site",
+                                        t("Сайт", "Website"),
+                                        "https://senzukisu.github.io/reicod/".to_owned(),
+                                    ))
+                                    .child(link("about-github", "GitHub", repo.to_owned()))
+                                    .child(
+                                        button(
+                                            "about-changes",
+                                            t("Что нового", "What's new"),
+                                            &theme,
+                                        )
+                                        .on_click(|_, _, cx| crate::whats_new::open(cx)),
+                                    )
+                                    .child(link(
+                                        "about-issue",
+                                        t("Сообщить об ошибке", "Report a bug"),
+                                        format!("{repo}/issues/new"),
+                                    )),
+                            ),
                     ),
+                ),
             );
 
         let exe_dir = std::env::current_exe()
@@ -2040,24 +2002,6 @@ impl SettingsWindow {
             dir.as_ref()
                 .map(|d| d.display().to_string())
                 .unwrap_or_default()
-        };
-
-        // --- where it's going ---
-        let stage = |version: &'static str, what: &'static str, state: u8| {
-            let (mark, color) = match state {
-                0 => ("✓", theme.text_accent),
-                1 => ("●", theme.text),
-                _ => ("○", theme.text_muted),
-            };
-            Row::new(
-                format!("{mark}  {version}"),
-                div().text_sm().text_color(color).child(match state {
-                    0 => t("готово", "done"),
-                    1 => t("в работе", "in progress"),
-                    _ => t("впереди", "ahead"),
-                }),
-            )
-            .description(what)
         };
 
         let credit = |name: &'static str, what: &'static str, url: &'static str| {
@@ -2085,36 +2029,14 @@ impl SettingsWindow {
                     ],
                 },
                 Section {
-                    title: t("Дорога", "Roadmap").into(),
-                    rows: vec![
-                        stage("0.1 – 0.2", t(
-                            "Редактор, терминал, git, настройки, установщик и обновления.",
-                            "Editor, terminal, git, settings, installer and updates.",
-                        ), 0),
-                        stage("0.3", t(
-                            "Заметки: [[ссылки]], обратные ссылки, теги, предпросмотр. Отладчик, git у строк, Discord.",
-                            "Notes: [[links]], backlinks, tags, preview. Debugger, git by the lines, Discord.",
-                        ), 0),
-                        stage("0.4 – 0.5", t(
-                            "Связи кода и заметок, миникарта, git-панель, синхронизация через GitHub. TODO, журнал дня.",
-                            "Code ↔ notes links, minimap, git panel, sync through GitHub. TODOs, daily notes.",
-                        ), 1),
-                        stage("0.6 – 0.8", t(
-                            "Шаблоны, темы, LSP, ИИ-агент, граф, расширения на WASM.",
-                            "Templates, themes, LSP, AI agent, graph, WASM extensions.",
-                        ), 2),
-                        stage("0.9 – 1.0", t(
-                            "Совместное редактирование. Стабильная версия для Windows, macOS и Linux.",
-                            "Live co-editing. A stable release for Windows, macOS and Linux.",
-                        ), 2),
-                    ],
-                },
-                Section {
                     title: t("Сделано на", "Built with").into(),
                     rows: vec![
                         credit(
                             "GPUI",
-                            t("Интерфейс на видеокарте, из Zed", "GPU-accelerated UI from Zed"),
+                            t(
+                                "Интерфейс на видеокарте, из Zed",
+                                "GPU-accelerated UI from Zed",
+                            ),
                             "https://gpui.rs",
                         ),
                         credit(
@@ -2141,11 +2063,18 @@ impl SettingsWindow {
                 },
                 Section {
                     title: t("Лицензия", "License").into(),
-                    rows: vec![Row::new("MIT", link("about-license", t("Текст", "Read"), format!("{repo}/blob/main/LICENSE")))
-                        .description(t(
-                            "Читайте, меняйте, распространяйте. © 2026 Senzuki.",
-                            "Read it, change it, share it. © 2026 Senzuki.",
-                        ))],
+                    rows: vec![Row::new(
+                        "MIT",
+                        link(
+                            "about-license",
+                            t("Текст", "Read"),
+                            format!("{repo}/blob/main/LICENSE"),
+                        ),
+                    )
+                    .description(t(
+                        "Читайте, меняйте, распространяйте. © 2026 Senzuki.",
+                        "Read it, change it, share it. © 2026 Senzuki.",
+                    ))],
                 },
             ],
         }

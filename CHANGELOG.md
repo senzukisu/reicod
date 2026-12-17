@@ -11,6 +11,11 @@ is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, li
   marked. Click or drag it to move around (`[editor] minimap`).
 - **Scrollbars** in the editor, both ways. The vertical one also shows where the git
   changes and find results are.
+- **What's new.** After an update a small notice in the corner offers the release notes;
+  they open in their own window. Help → What's new and Settings → About open it too.
+
+### Changed
+- Settings → About is shorter: no roadmap and no fact cards. The roadmap lives in the README.
 
 ## [0.3.1] «Marginalia» — 2026-12-16
 

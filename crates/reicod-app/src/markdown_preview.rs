@@ -38,6 +38,17 @@ impl MarkdownPreview {
         }
     }
 
+    /// Shows fixed text, with no editor behind it (release notes).
+    pub fn with_text(text: &str) -> Self {
+        Self {
+            workspace: WeakEntity::new_invalid(),
+            editor: None,
+            _observe: None,
+            blocks: markdown::blocks(text),
+            version: None,
+        }
+    }
+
     /// Follows `editor` from now on. Cheap when it's the same one.
     pub fn set_editor(&mut self, editor: &Entity<EditorView>, cx: &mut Context<Self>) {
         if self.editor.as_ref() == Some(editor) {
@@ -67,12 +78,12 @@ impl MarkdownPreview {
 
 impl Render for MarkdownPreview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let cursor_line = self.refresh(cx).unwrap_or(0);
+        let cursor_line = self.refresh(cx);
         let theme = theme(cx).clone();
         let current = self
             .blocks
             .iter()
-            .rposition(|b| b.line() <= cursor_line)
+            .rposition(|b| cursor_line.is_some_and(|line| b.line() <= line))
             .unwrap_or(usize::MAX);
 
         let mut body = div().flex().flex_col().gap_2().px_6().py_5();

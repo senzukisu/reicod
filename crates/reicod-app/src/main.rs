@@ -26,6 +26,7 @@ mod text_input;
 mod title_bar;
 mod tooltip;
 mod updater;
+mod whats_new;
 mod workspace;
 
 use std::path::PathBuf;
@@ -62,6 +63,7 @@ fn main() {
         .run(move |cx: &mut App| {
             fonts::load(cx);
             settings::init(cx);
+            whats_new::init(cx);
             account::init(cx);
             updater::init(cx);
             discord::init(cx);

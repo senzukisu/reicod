@@ -1304,7 +1304,7 @@ impl Workspace {
     }
 
     fn open_changelog(&mut self, _: &OpenChangelog, _: &mut Window, cx: &mut Context<Self>) {
-        cx.open_url(&format!("{REPO_URL}/blob/main/{}", changelog_path()));
+        crate::whats_new::open(cx);
     }
 
     fn report_issue(&mut self, _: &ReportIssue, _: &mut Window, cx: &mut Context<Self>) {
@@ -1575,6 +1575,7 @@ impl Render for Workspace {
                         "git-picker",
                     ))
             }))
+            .children(crate::whats_new::render_notice(cx))
             .children(self.modal.as_ref().map(|modal| {
                 div()
                     .absolute()
