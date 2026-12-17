@@ -133,26 +133,26 @@ Go out of the box. Git marks changed lines and shows who wrote the one you're on
 <td align="center"><b>Branches.</b> Type a name to create one.</td>
 </tr>
 <tr>
+<td><img src="assets/promo/search.png" alt="Project search"></td>
+<td><img src="assets/promo/git.png" alt="Git panel"></td>
+</tr>
+<tr>
+<td align="center"><b>Project search.</b> <code>Ctrl+Shift+F</code>, notes and code in one list.</td>
+<td align="center"><b>Git panel.</b> <code>Ctrl+Shift+G</code>, review, commit and push.</td>
+</tr>
+<tr>
+<td><img src="assets/promo/notes.png" alt="Notes"></td>
 <td><img src="assets/promo/account.png" alt="Account menu"></td>
-<td><img src="assets/promo/shortcuts.png" alt="Keymap presets"></td>
 </tr>
 <tr>
-<td align="center"><b>GitHub account.</b> Avatar, profile, quick settings.</td>
-<td align="center"><b>Keymap presets.</b> Switch, and the keys change right away.</td>
+<td align="center"><b>Notes.</b> Markdown, tasks, links into the code, backlinks.</td>
+<td align="center"><b>GitHub account.</b> Notes and settings sync between computers.</td>
 </tr>
 <tr>
-<td><img src="assets/promo/about.png" alt="About"></td>
-<td><img src="assets/promo/installer.png" alt="Installer"></td>
+<td colspan="2"><img src="assets/promo/shortcuts.png" alt="Keymap presets"></td>
 </tr>
 <tr>
-<td align="center"><b>About.</b> Version, updates, where your files are.</td>
-<td align="center"><b>Installer.</b> Pick a folder, done.</td>
-</tr>
-<tr>
-<td colspan="2"><img src="assets/promo/update.png" alt="Updating"></td>
-</tr>
-<tr>
-<td colspan="2" align="center"><b>Updates.</b> A new release shows up in the title bar and downloads with a progress bar.</td>
+<td colspan="2" align="center"><b>Keymap presets.</b> Switch, and the keys change right away.</td>
 </tr>
 </table>
 

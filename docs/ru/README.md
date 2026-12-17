@@ -133,26 +133,26 @@ SQL и других. Нужен ещё один — положите папку 
 <td align="center"><b>Ветки.</b> Введите имя — создастся новая.</td>
 </tr>
 <tr>
-<td><img src="../../assets/promo/account.png" alt="Account menu"></td>
-<td><img src="../../assets/promo/shortcuts.png" alt="Keymap presets"></td>
+<td><img src="../../assets/promo/search.png" alt="Поиск по проекту"></td>
+<td><img src="../../assets/promo/git.png" alt="Git-панель"></td>
 </tr>
 <tr>
-<td align="center"><b>Аккаунт GitHub.</b> Аватар, профиль, быстрые настройки.</td>
-<td align="center"><b>Пресеты клавиш.</b> Переключили — клавиши сменились сразу.</td>
+<td align="center"><b>Поиск по проекту.</b> <code>Ctrl+Shift+F</code>, заметки и код в одном списке.</td>
+<td align="center"><b>Git-панель.</b> <code>Ctrl+Shift+G</code>, просмотр, коммит и пуш.</td>
 </tr>
 <tr>
-<td><img src="../../assets/promo/about.png" alt="About"></td>
-<td><img src="../../assets/promo/installer.png" alt="Installer"></td>
+<td><img src="../../assets/promo/notes.png" alt="Заметки"></td>
+<td><img src="../../assets/promo/account.png" alt="Меню аккаунта"></td>
 </tr>
 <tr>
-<td align="center"><b>О программе.</b> Версия, обновления, где лежат файлы.</td>
-<td align="center"><b>Установщик.</b> Выбрали папку — готово.</td>
+<td align="center"><b>Заметки.</b> Markdown, задачи, ссылки в код, обратные ссылки.</td>
+<td align="center"><b>Аккаунт GitHub.</b> Заметки и настройки синхронизируются между компьютерами.</td>
 </tr>
 <tr>
-<td colspan="2"><img src="../../assets/promo/update.png" alt="Обновление"></td>
+<td colspan="2"><img src="../../assets/promo/shortcuts.png" alt="Пресеты клавиш"></td>
 </tr>
 <tr>
-<td colspan="2" align="center"><b>Обновления.</b> Новый релиз появляется в заголовке и скачивается с полоской прогресса.</td>
+<td colspan="2" align="center"><b>Пресеты клавиш.</b> Переключили — клавиши сменились сразу.</td>
 </tr>
 </table>
 
