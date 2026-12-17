@@ -365,12 +365,16 @@ impl Workspace {
                         }
                         {
                             let path = path.display();
-                            crate::tr!("Сохранено: {path}", "Saved {path}").into()
+                            crate::tr!("Сохранено: {path}", "Saved {path}", "Збережено: {path}")
+                                .into()
                         }
                     }
-                    EditorEvent::SaveFailed(err) => {
-                        crate::tr!("Ошибка сохранения: {err}", "Couldn't save: {err}").into()
-                    }
+                    EditorEvent::SaveFailed(err) => crate::tr!(
+                        "Ошибка сохранения: {err}",
+                        "Couldn't save: {err}",
+                        "Помилка збереження: {err}"
+                    )
+                    .into(),
                 });
                 cx.notify();
             }
@@ -424,7 +428,8 @@ impl Workspace {
                 let n = dirty.len();
                 crate::tr!(
                     "Несохранённых файлов: {n}. Сохранить перед закрытием?",
-                    "{n} unsaved files. Save them before closing?"
+                    "{n} unsaved files. Save them before closing?",
+                    "Незбережених файлів: {n}. Зберегти перед закриттям?"
                 )
             },
             Some(t(
@@ -472,7 +477,8 @@ impl Workspace {
                     Some(
                         crate::tr!(
                             "Не удалось открыть {root}: {err}",
-                            "Couldn't open {root}: {err}"
+                            "Couldn't open {root}: {err}",
+                            "Не вдалося відкрити {root}: {err}"
                         )
                         .into(),
                     )
@@ -627,8 +633,15 @@ impl Workspace {
     ) {
         use reicod_notes::code::Anchor;
         let Some(path) = self.resolve_code(&link.path, from) else {
-            self.message =
-                Some(crate::tr!("Нет такого файла: {}", "No such file: {}", link.path).into());
+            self.message = Some(
+                crate::tr!(
+                    "Нет такого файла: {}",
+                    "No such file: {}",
+                    "Немає такого файлу: {}",
+                    link.path
+                )
+                .into(),
+            );
             cx.notify();
             return;
         };
@@ -640,8 +653,13 @@ impl Workspace {
                 let line = reicod_notes::code::find_symbol(&text, symbol);
                 if line.is_none() {
                     self.message = Some(
-                        crate::tr!("«{}» не найдено в файле", "“{}” isn't in the file", symbol)
-                            .into(),
+                        crate::tr!(
+                            "«{}» не найдено в файле",
+                            "“{}” isn't in the file",
+                            "«{}» не знайдено у файлі",
+                            symbol
+                        )
+                        .into(),
                     );
                 }
                 line
@@ -1106,11 +1124,16 @@ impl Workspace {
             let (line, col) = state.cursor_point();
             let selected = state.selection().range().len();
             let (line, col) = (line + 1, col + 1);
-            let mut position = crate::tr!("Стр {line}, Кол {col}", "Ln {line}, Col {col}");
+            let mut position = crate::tr!(
+                "Стр {line}, Кол {col}",
+                "Ln {line}, Col {col}",
+                "Рядок {line}, Ст {col}"
+            );
             if selected > 0 {
                 position.push_str(&crate::tr!(
                     " (выделено {selected})",
-                    " ({selected} selected)"
+                    " ({selected} selected)",
+                    " (виділено {selected})"
                 ));
             }
             let line_ending = match state.buffer().line_ending() {
@@ -1421,7 +1444,9 @@ impl Workspace {
                     this.open_folder_path(&path, window, cx);
                     return;
                 }
-                GitPickerEvent::Failed(err) => Some(crate::tr!("git: {err}", "git: {err}")),
+                GitPickerEvent::Failed(err) => {
+                    Some(crate::tr!("git: {err}", "git: {err}", "git: {err}"))
+                }
             };
             this.close_git_picker(window, cx);
             if let Some(message) = event_message {

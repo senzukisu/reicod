@@ -115,7 +115,7 @@ impl Render for TerminalPanel {
                 let active = ix == self.active;
                 let title: SharedString = view.read(cx).title().unwrap_or_else(|| {
                     let n = ix + 1;
-                    crate::tr!("Терминал {n}", "Terminal {n}").into()
+                    crate::tr!("Терминал {n}", "Terminal {n}", "Термінал {n}").into()
                 });
                 let close_view = view.clone();
                 div()

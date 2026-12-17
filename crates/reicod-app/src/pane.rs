@@ -408,7 +408,8 @@ pub fn confirm_close(item: &Entity<EditorView>, window: &mut Window, cx: &mut Ap
         PromptLevel::Warning,
         &crate::tr!(
             "Сохранить изменения в «{name}»?",
-            "Save changes to \"{name}\"?"
+            "Save changes to \"{name}\"?",
+            "Зберегти зміни в «{name}»?"
         ),
         Some(t(
             "Если не сохранить, изменения будут потеряны.",

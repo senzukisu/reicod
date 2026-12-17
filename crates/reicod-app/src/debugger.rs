@@ -169,6 +169,7 @@ impl DebugPanel {
                 crate::tr!(
                     "Не найден отладчик {}. Установите: {}",
                     "{} isn't installed. Get it: {}",
+                    "Не знайдено налагоджувач {}. Установіть: {}",
                     config.adapter.name(),
                     config.adapter.install_hint()
                 ),
@@ -177,6 +178,7 @@ impl DebugPanel {
         };
         self.status = Status::Starting;
         self.print(&crate::tr!(
+            "▶ {} ({})",
             "▶ {} ({})",
             "▶ {} ({})",
             config.name,
@@ -253,7 +255,11 @@ impl DebugPanel {
                         "columnsStartAt1": true,
                         "supportsVariableType": true,
                         "supportsRunInTerminalRequest": false,
-                        "locale": if crate::i18n::is_ru() { "ru" } else { "en" },
+                        "locale": match crate::i18n::lang() {
+                            crate::i18n::Lang::Ru => "ru",
+                            crate::i18n::Lang::Uk => "uk",
+                            crate::i18n::Lang::En => "en",
+                        },
                     }),
                 )
                 .recv()
@@ -337,7 +343,8 @@ impl DebugPanel {
                     let code = event.body["exitCode"].as_i64().unwrap_or(0);
                     self.print(&crate::tr!(
                         "Программа завершилась с кодом {code}",
-                        "The program exited with code {code}"
+                        "The program exited with code {code}",
+                        "Програма завершилася з кодом {code}"
                     ));
                 }
                 "terminated" => self.end(t("Отладка закончена", "Debugging ended").to_owned(), cx),
@@ -621,9 +628,12 @@ impl Render for DebugPanel {
             .into(),
             Status::Starting => t("Запуск…", "Starting…").into(),
             Status::Running => t("Выполняется", "Running").into(),
-            Status::Stopped(reason) => {
-                crate::tr!("Остановлено: {reason}", "Paused: {reason}").into()
-            }
+            Status::Stopped(reason) => crate::tr!(
+                "Остановлено: {reason}",
+                "Paused: {reason}",
+                "Зупинено: {reason}"
+            )
+            .into(),
             Status::Ended(message) => message.clone().into(),
         };
         let name = self

@@ -266,9 +266,9 @@ impl Render for FindBar {
                     (None, n) => match search.active {
                         Some(ix) => {
                             let ix = ix + 1;
-                            crate::tr!("{ix} из {n}", "{ix} of {n}").into()
+                            crate::tr!("{ix} из {n}", "{ix} of {n}", "{ix} з {n}").into()
                         }
-                        None => crate::tr!("найдено: {n}", "{n} found").into(),
+                        None => crate::tr!("найдено: {n}", "{n} found", "знайдено: {n}").into(),
                     },
                 };
                 (status, search.error.is_some())

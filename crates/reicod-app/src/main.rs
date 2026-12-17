@@ -12,6 +12,7 @@ mod find_bar;
 mod fonts;
 mod git_picker;
 mod i18n;
+mod i18n_uk;
 mod keymap;
 mod languages;
 mod markdown_preview;

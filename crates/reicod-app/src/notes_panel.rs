@@ -209,7 +209,12 @@ pub fn render(vault: &Vault, path: &Path, cx: &mut Context<Workspace>) -> AnyEle
                     div()
                         .text_xs()
                         .text_color(theme.text_muted)
-                        .child(crate::tr!("{} заметок", "{} notes", vault.len())),
+                        .child(crate::tr!(
+                            "{} заметок",
+                            "{} notes",
+                            "{} нотаток",
+                            vault.len()
+                        )),
                 ),
         )
         .child(back)

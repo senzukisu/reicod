@@ -227,6 +227,7 @@ impl TitleBar {
                 .child(crate::tr!(
                     "Обновить до {}",
                     "Update to {}",
+                    "Оновити до {}",
                     release.version()
                 ))
                 .on_click(cx.listener(|_, _, _, cx| {
@@ -240,9 +241,19 @@ impl TitleBar {
                 let fraction = updater.read(cx).fraction().unwrap_or(0.0);
                 let label = match total {
                     Some(_) => {
-                        crate::tr!("Загрузка {}%", "Downloading {}%", (fraction * 100.0) as u32)
+                        crate::tr!(
+                            "Загрузка {}%",
+                            "Downloading {}%",
+                            "Завантаження {}%",
+                            (fraction * 100.0) as u32
+                        )
                     }
-                    None => crate::tr!("Загрузка {} МБ", "Downloading {} MB", received / 1_000_000),
+                    None => crate::tr!(
+                        "Загрузка {} МБ",
+                        "Downloading {} MB",
+                        "Завантаження {} МБ",
+                        received / 1_000_000
+                    ),
                 };
                 pill("update-progress")
                     .bg(theme.element_selected)

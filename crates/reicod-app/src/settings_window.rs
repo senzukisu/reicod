@@ -689,6 +689,7 @@ impl SettingsWindow {
             ("".into(), t("Как в системе", "System").into()),
             ("ru".into(), "Русский".into()),
             ("en".into(), "English".into()),
+            ("uk".into(), "Українська".into()),
         ];
         Page {
             hero: None,
@@ -961,10 +962,14 @@ impl SettingsWindow {
                     notes.push(t("подсветка выключена", "highlighting off").to_owned());
                 }
                 if let Some(tab) = language.tab_size {
-                    notes.push(crate::tr!("табуляция {tab}", "tab size {tab}"));
+                    notes.push(crate::tr!(
+                        "табуляция {tab}",
+                        "tab size {tab}",
+                        "табуляція {tab}"
+                    ));
                 }
                 let title = if user {
-                    crate::tr!("{name} · свой", "{name} · custom")
+                    crate::tr!("{name} · свой", "{name} · custom", "{name} · своя")
                 } else {
                     name.clone()
                 };
@@ -1019,6 +1024,7 @@ impl SettingsWindow {
             crate::tr!(
                 "Как в редакторе ({}).",
                 "Same as the editor ({}).",
+                "Як у редакторі ({}).",
                 s.editor.tab_size
             )
         } else {
@@ -1062,7 +1068,7 @@ impl SettingsWindow {
                 rows: vec![
                     Row::new(t("Расширения", "Extensions"), div()).description(crate::tr!(
                         "{}. Свои добавляются через path_suffixes в [languages.{name}] в settings.toml.",
-                        "{}. Add more with path_suffixes under [languages.{name}] in settings.toml.",
+                        "{}. Add more with path_suffixes under [languages.{name}] in settings.toml.", "{}. Свої додаються через path_suffixes у [languages.{name}] у settings.toml.",
                         files_label(&suffixes)
                     )),
                 ],
@@ -1085,7 +1091,8 @@ impl SettingsWindow {
                 )
                 .description(crate::tr!(
                     "{shown}. Язык — папка с config.toml и highlights.scm.",
-                    "{shown}. A language is a folder with config.toml and highlights.scm."
+                    "{shown}. A language is a folder with config.toml and highlights.scm.",
+                    "{shown}. Мова — папка з config.toml і highlights.scm."
                 )),
             );
         }
@@ -1098,7 +1105,8 @@ impl SettingsWindow {
                 let files = l.config.path_suffixes.join(", ");
                 Row::new(l.name().to_owned(), div()).description(crate::tr!(
                     "грамматика {grammar}, файлы: {files}",
-                    "grammar {grammar}, files: {files}"
+                    "grammar {grammar}, files: {files}",
+                    "граматика {grammar}, файли: {files}"
                 ))
             })
             .collect();
@@ -1468,7 +1476,8 @@ impl SettingsWindow {
                     )
                     .description(crate::tr!(
                         "Из переменной окружения {var}.",
-                        "From the {var} environment variable."
+                        "From the {var} environment variable.",
+                        "Зі змінної середовища {var}."
                     )),
                 ),
                 KeyStatus::Missing => rows.push(
@@ -1480,7 +1489,8 @@ impl SettingsWindow {
                     )
                     .description(crate::tr!(
                         "Задай переменную окружения {var} и перезапусти ReiCod.",
-                        "Set the {var} environment variable and restart ReiCod."
+                        "Set the {var} environment variable and restart ReiCod.",
+                        "Задайте змінну середовища {var} і перезапустіть ReiCod."
                     )),
                 ),
             }
@@ -1513,7 +1523,8 @@ impl SettingsWindow {
             "".into(),
             crate::tr!(
                 "По умолчанию ({default_program})",
-                "Default ({default_program})"
+                "Default ({default_program})",
+                "Типово ({default_program})"
             )
             .into(),
         )];
@@ -1655,7 +1666,7 @@ impl SettingsWindow {
                                 1000,
                                 SCROLLBACK_RANGE.0 as i64..=SCROLLBACK_RANGE.1 as i64,
                                 &["terminal", "scrollback"],
-                                |v| crate::tr!("{v} строк", "{v} lines"),
+                                |v| crate::tr!("{v} строк", "{v} lines", "{v} рядків"),
                                 cx,
                             ),
                         )
@@ -1785,14 +1796,26 @@ impl SettingsWindow {
                     u.check_now(cx)
                 })
                 .into_any_element(),
-                crate::tr!("Установлена версия {}.", "You have version {}.", VERSION).into(),
+                crate::tr!(
+                    "Установлена версия {}.",
+                    "You have version {}.",
+                    "Установлено версію {}.",
+                    VERSION
+                )
+                .into(),
             ),
             State::Checking => (
                 div()
                     .text_color(theme.text_muted)
                     .child(t("Проверяем…", "Checking…"))
                     .into_any_element(),
-                crate::tr!("Установлена версия {}.", "You have version {}.", VERSION).into(),
+                crate::tr!(
+                    "Установлена версия {}.",
+                    "You have version {}.",
+                    "Установлено версію {}.",
+                    VERSION
+                )
+                .into(),
             ),
             State::UpToDate => (
                 action("update-check", t("Проверить", "Check"), |u, cx| {
@@ -1802,6 +1825,7 @@ impl SettingsWindow {
                 crate::tr!(
                     "{} — последняя версия.",
                     "{} is the latest version.",
+                    "{} — остання версія.",
                     VERSION
                 )
                 .into(),
@@ -1816,6 +1840,7 @@ impl SettingsWindow {
                 crate::tr!(
                     "Вышла версия {}, у вас {}.",
                     "Version {} is out, you have {}.",
+                    "Вийшла версія {}, у вас {}.",
                     release.version(),
                     VERSION
                 )
@@ -1862,7 +1887,13 @@ impl SettingsWindow {
                                 .child(size),
                         )
                         .into_any_element(),
-                    crate::tr!("Загружаем {}…", "Downloading {}…", release.version()).into(),
+                    crate::tr!(
+                        "Загружаем {}…",
+                        "Downloading {}…",
+                        "Завантажуємо {}…",
+                        release.version()
+                    )
+                    .into(),
                 )
             }
             State::Ready { release, .. } => (
@@ -1875,6 +1906,7 @@ impl SettingsWindow {
                 crate::tr!(
                     "Версия {} загружена. ReiCod перезапустится уже обновлённым.",
                     "Version {} is ready. ReiCod will restart updated.",
+                    "Версію {} завантажено. ReiCod перезапуститься вже оновленим.",
                     release.version()
                 )
                 .into(),
@@ -1884,7 +1916,13 @@ impl SettingsWindow {
                     u.check_now(cx)
                 })
                 .into_any_element(),
-                crate::tr!("Не получилось: {}", "Didn't work: {}", err).into(),
+                crate::tr!(
+                    "Не получилось: {}",
+                    "Didn't work: {}",
+                    "Не вдалося: {}",
+                    err
+                )
+                .into(),
             ),
         };
         Row::new(t("Обновления", "Updates"), control).description(description)
@@ -2143,7 +2181,12 @@ impl SettingsWindow {
                             .unwrap_or(Theme::dark().buffer_font_family)
                     }
                 };
-                crate::tr!("{default} (по умолчанию)", "{default} (default)").into()
+                crate::tr!(
+                    "{default} (по умолчанию)",
+                    "{default} (default)",
+                    "{default} (типово)"
+                )
+                .into()
             }
         };
         let preview = current.clone().map(SharedString::from);

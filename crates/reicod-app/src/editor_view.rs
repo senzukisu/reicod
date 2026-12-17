@@ -1498,7 +1498,7 @@ impl EditorView {
 
 /// "just now", "5 minutes ago", "3 days ago", "2 years ago".
 fn relative_time(secs: i64) -> String {
-    use crate::i18n::is_ru;
+    use crate::i18n::{lang, plural, Lang};
     let secs = secs.max(0);
     let (n, unit) = match secs {
         0..60 => return crate::i18n::t("только что", "just now").to_owned(),
@@ -1508,26 +1508,31 @@ fn relative_time(secs: i64) -> String {
         2_592_000..31_536_000 => (secs / 2_592_000, 3),
         _ => (secs / 31_536_000, 4),
     };
-    if is_ru() {
-        let forms = [
-            ["минуту", "минуты", "минут"],
-            ["час", "часа", "часов"],
-            ["день", "дня", "дней"],
-            ["месяц", "месяца", "месяцев"],
-            ["год", "года", "лет"],
-        ][unit];
-        let (a, b) = (n % 10, n % 100);
-        let form = if a == 1 && b != 11 {
-            forms[0]
-        } else if (2..=4).contains(&a) && !(12..=14).contains(&b) {
-            forms[1]
-        } else {
-            forms[2]
-        };
-        format!("{n} {form} назад")
-    } else {
-        let word = ["minute", "hour", "day", "month", "year"][unit];
-        format!("{n} {word}{} ago", if n == 1 { "" } else { "s" })
+    match lang() {
+        Lang::Ru => {
+            let forms = [
+                ["минуту", "минуты", "минут"],
+                ["час", "часа", "часов"],
+                ["день", "дня", "дней"],
+                ["месяц", "месяца", "месяцев"],
+                ["год", "года", "лет"],
+            ][unit];
+            format!("{n} {} назад", plural(n, forms))
+        }
+        Lang::Uk => {
+            let forms = [
+                ["хвилину", "хвилини", "хвилин"],
+                ["годину", "години", "годин"],
+                ["день", "дні", "днів"],
+                ["місяць", "місяці", "місяців"],
+                ["рік", "роки", "років"],
+            ][unit];
+            format!("{n} {} тому", plural(n, forms))
+        }
+        Lang::En => {
+            let word = ["minute", "hour", "day", "month", "year"][unit];
+            format!("{n} {word}{} ago", if n == 1 { "" } else { "s" })
+        }
     }
 }
 

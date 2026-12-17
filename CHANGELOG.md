@@ -7,6 +7,7 @@ is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, li
 ## [Unreleased]
 
 ### Added
+- **Ukrainian interface** (`[ui] language = "uk"`, or picked up from the system).
 - **Links from notes into code.** `[[src/parser.rs]]` opens the file, `[[src/parser.rs#parse]]`
   the function or type (`Parser::run` works too), `[[src/parser.rs:120]]` a line. A
   symbol is found by its name, so the link survives the code moving around; a short

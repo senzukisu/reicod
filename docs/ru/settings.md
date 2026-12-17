@@ -25,7 +25,7 @@ autosave_delay_ms = 1000
 check_for_updates = true
 
 [ui]
-language = "ru"             # ru | en; без строки — как в системе
+language = "ru"             # ru | en | uk; без строки — как в системе
 keymap = "vscode"           # vscode | jetbrains | sublime
 font_family = "Segoe UI"
 font_size = 13

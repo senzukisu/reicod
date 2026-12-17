@@ -83,9 +83,9 @@ GitHub and your avatar shows up top.
 </td>
 <td valign="top">
 
-### 🌍 English and Russian
-Both the interface and the docs. It follows your system language, or you can pick
-one in Settings → Appearance.
+### 🌍 English, Russian and Ukrainian
+The interface in all three, the docs in English and Russian. It follows your system
+language, or you can pick one in Settings → Appearance.
 
 </td>
 </tr>

@@ -62,7 +62,8 @@ impl TerminalView {
                 None,
                 Some(crate::tr!(
                     "Не удалось запустить оболочку: {err}",
-                    "Couldn't start the shell: {err}"
+                    "Couldn't start the shell: {err}",
+                    "Не вдалося запустити оболонку: {err}"
                 )),
             ),
         };

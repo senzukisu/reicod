@@ -29,7 +29,7 @@ autosave_delay_ms = 1000
 check_for_updates = true
 
 [ui]
-language = "en"             # en | ru; follows the system when missing
+language = "en"             # en | ru | uk; follows the system when missing
 keymap = "vscode"           # vscode | jetbrains | sublime
 font_family = "Segoe UI"
 font_size = 13

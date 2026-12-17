@@ -250,14 +250,20 @@ impl GitPicker {
         let (mark, title, details): (&str, SharedString, Option<SharedString>) = match entry {
             Entry::CreateBranch(name) => (
                 "+",
-                crate::tr!("Создать ветку «{name}»", "Create branch \"{name}\"").into(),
+                crate::tr!(
+                    "Создать ветку «{name}»",
+                    "Create branch \"{name}\"",
+                    "Створити гілку «{name}»"
+                )
+                .into(),
                 None,
             ),
             Entry::CreateWorktree(name) => (
                 "+",
                 crate::tr!(
                     "Создать worktree «{name}» на новой ветке",
-                    "Create worktree \"{name}\" on a new branch"
+                    "Create worktree \"{name}\" on a new branch",
+                    "Створити worktree «{name}» на новій гілці"
                 )
                 .into(),
                 None,
@@ -280,7 +286,7 @@ impl GitPicker {
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 let title = if w.is_main {
-                    crate::tr!("{name} (основной)", "{name} (main)")
+                    crate::tr!("{name} (основной)", "{name} (main)", "{name} (основний)")
                 } else {
                     name
                 };
@@ -355,19 +361,19 @@ fn dunce_eq(a: &std::path::Path, b: &std::path::Path) -> bool {
 /// "3 дня назад" / "3 days ago".
 fn ago(seconds: i64) -> String {
     let s = seconds.max(0);
-    let (n, ru, en) = match s {
+    let (n, ru, uk, en) = match s {
         0..60 => return t("только что", "just now").into(),
-        60..3600 => (s / 60, "мин", "min"),
-        3600..86400 => (s / 3600, "ч", "h"),
-        86400..604800 => (s / 86400, "дн", "d"),
-        604800..2592000 => (s / 604800, "нед", "w"),
-        2592000..31536000 => (s / 2592000, "мес", "mo"),
-        _ => (s / 31536000, "г", "y"),
+        60..3600 => (s / 60, "мин", "хв", "min"),
+        3600..86400 => (s / 3600, "ч", "год", "h"),
+        86400..604800 => (s / 86400, "дн", "дн", "d"),
+        604800..2592000 => (s / 604800, "нед", "тиж", "w"),
+        2592000..31536000 => (s / 2592000, "мес", "міс", "mo"),
+        _ => (s / 31536000, "г", "р", "y"),
     };
-    if crate::i18n::is_ru() {
-        format!("{n} {ru} назад")
-    } else {
-        format!("{n}{en} ago")
+    match crate::i18n::lang() {
+        crate::i18n::Lang::Ru => format!("{n} {ru} назад"),
+        crate::i18n::Lang::Uk => format!("{n} {uk} тому"),
+        crate::i18n::Lang::En => format!("{n}{en} ago"),
     }
 }
 

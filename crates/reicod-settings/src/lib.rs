@@ -621,7 +621,7 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 # check_for_updates = true
 
 [ui]
-# language = "ru"           # ru | en, по умолчанию как в системе
+# language = "ru"           # ru | en | uk, по умолчанию как в системе
 # keymap = "jetbrains"      # vscode | jetbrains | sublime
 # font_family = "Segoe UI"
 # font_size = 13
