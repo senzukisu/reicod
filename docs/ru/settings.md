@@ -41,6 +41,7 @@ highlight_current_line = true
 cursor_shape = "bar"        # bar | block | underline
 cursor_blink = true
 scroll_beyond_last_line = true
+minimap = true              # весь файл в миниатюре справа
 
 [search]                    # как начинается поиск (Ctrl+F)
 case_sensitive = false

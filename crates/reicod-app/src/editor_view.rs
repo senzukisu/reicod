@@ -10,9 +10,9 @@ use std::time::{Duration, Instant};
 use gpui::{
     actions, fill, font, point, prelude::*, px, size, App, Bounds, ClipboardItem, ContentMask,
     Context, CursorStyle, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
-    FocusHandle, Focusable, GlobalElementId, Hsla, LayoutId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollEvent, ShapedLine, Style, Task,
-    TextRun, UTF16Selection, UnderlineStyle, Window,
+    FocusHandle, Focusable, GlobalElementId, Hitbox, HitboxBehavior, Hsla, LayoutId, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollEvent,
+    ShapedLine, Style, Task, TextRun, UTF16Selection, UnderlineStyle, Window,
 };
 use reicod_editor::diff::{self, Change, Hunk};
 use reicod_editor::search::{self, Search};
@@ -133,7 +133,55 @@ pub struct EditorView {
     /// Inline blame for (line, buffer version); `None` inside while loading or on failure.
     blame: Option<((usize, u64), Option<reicod_workspace::git_cli::Blame>)>,
     _blame: Option<Task<()>>,
+    /// A scrollbar thumb or the minimap being dragged.
+    drag: Option<ScrollDrag>,
+    /// Length in chars of the longest line, and the buffer version it's for.
+    widest: (Option<u64>, usize),
 }
+
+/// What the mouse drags when it grabs a scrollbar or the minimap.
+#[derive(Clone, Copy)]
+struct ScrollDrag {
+    vertical: bool,
+    start_mouse: Pixels,
+    start_scroll: Pixels,
+    /// Scroll distance per pixel the mouse moves.
+    ratio: f32,
+}
+
+/// Where the scrollbars and the minimap were drawn, for the mouse.
+#[derive(Clone, Copy, Default)]
+struct Rails {
+    vertical: Option<Rail>,
+    horizontal: Option<Rail>,
+    minimap: Option<MinimapRail>,
+    max_scroll: Point<Pixels>,
+}
+
+#[derive(Clone, Copy)]
+struct Rail {
+    track: Bounds<Pixels>,
+    thumb: Bounds<Pixels>,
+    ratio: f32,
+}
+
+#[derive(Clone, Copy)]
+struct MinimapRail {
+    bounds: Bounds<Pixels>,
+    /// How far the minimap itself is scrolled.
+    offset: Pixels,
+    line_height: Pixels,
+    ratio: f32,
+}
+
+const SCROLLBAR_WIDTH: f32 = 10.;
+const MINIMAP_WIDTH: f32 = 120.;
+const MINIMAP_LINE: f32 = 3.6;
+const MINIMAP_FONT: f32 = 2.4;
+/// Chars per minimap line; the rest wouldn't fit anyway.
+const MINIMAP_COLUMNS: usize = 120;
+/// Narrower editors (a split, a small window) get no minimap.
+const MINIMAP_MIN_EDITOR: f32 = 480.;
 
 /// How long the cursor rests on a line before it is blamed.
 const BLAME_DELAY: Duration = Duration::from_millis(400);
@@ -164,6 +212,7 @@ struct LayoutSnapshot {
     scroll: Point<Pixels>,
     first_line: usize,
     lines: Vec<ShapedLine>,
+    rails: Rails,
 }
 
 impl EditorView {
@@ -218,6 +267,8 @@ impl EditorView {
             completion: None,
             blame: None,
             _blame: None,
+            drag: None,
+            widest: (None, 0),
         }
         .with_git_base(cx)
     }
@@ -781,6 +832,13 @@ impl EditorView {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus_handle, cx);
+        if event.click_count == 1 {
+            if let Some(drag) = self.start_drag(event.position) {
+                self.drag = Some(drag);
+                cx.notify();
+                return;
+            }
+        }
         let idx = self.index_for_point(event.position);
         // a click on the line numbers sets or clears a breakpoint
         let in_gutter = self
@@ -814,14 +872,117 @@ impl EditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(drag) = self.drag {
+            if event.pressed_button == Some(MouseButton::Left) {
+                let mouse = if drag.vertical {
+                    event.position.y
+                } else {
+                    event.position.x
+                };
+                self.scroll_to(
+                    drag.vertical,
+                    drag.start_scroll + (mouse - drag.start_mouse) * drag.ratio,
+                );
+                cx.notify();
+            }
+            return;
+        }
         if self.selecting && event.pressed_button == Some(MouseButton::Left) {
             let idx = self.index_for_point(event.position);
             self.update_state(window, cx, |s| s.set_cursor(idx, true));
         }
     }
 
-    fn on_mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
+    fn on_mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.selecting = false;
+        if self.drag.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// A press on a scrollbar or the minimap: jump there, then follow the mouse.
+    fn start_drag(&mut self, pos: Point<Pixels>) -> Option<ScrollDrag> {
+        let layout = self.layout.as_ref()?;
+        let (rails, line_height) = (layout.rails, layout.line_height);
+        let visible = layout.text_bounds.size.height;
+        for (vertical, rail) in [(true, rails.vertical), (false, rails.horizontal)] {
+            let Some(rail) = rail else { continue };
+            if !rail.track.contains(&pos) {
+                continue;
+            }
+            let (mouse, track_start, thumb_start, thumb_len) = if vertical {
+                (
+                    pos.y,
+                    rail.track.top(),
+                    rail.thumb.top(),
+                    rail.thumb.size.height,
+                )
+            } else {
+                (
+                    pos.x,
+                    rail.track.left(),
+                    rail.thumb.left(),
+                    rail.thumb.size.width,
+                )
+            };
+            // beside the thumb: center it on the mouse first
+            if mouse < thumb_start || mouse > thumb_start + thumb_len {
+                self.scroll_to(
+                    vertical,
+                    (mouse - track_start - thumb_len / 2.) * rail.ratio,
+                );
+            }
+            let start_scroll = if vertical {
+                self.scroll.y
+            } else {
+                self.scroll.x
+            };
+            return Some(ScrollDrag {
+                vertical,
+                start_mouse: mouse,
+                start_scroll,
+                ratio: rail.ratio,
+            });
+        }
+        let map = rails.minimap?;
+        if !map.bounds.contains(&pos) {
+            return None;
+        }
+        // center the clicked line
+        let line = (pos.y - map.bounds.top() + map.offset) / map.line_height;
+        self.scroll_to(true, line_height * line - visible / 2.);
+        Some(ScrollDrag {
+            vertical: true,
+            start_mouse: pos.y,
+            start_scroll: self.scroll.y,
+            ratio: map.ratio,
+        })
+    }
+
+    fn scroll_to(&mut self, vertical: bool, value: Pixels) {
+        let max = self
+            .layout
+            .as_ref()
+            .map(|l| l.rails.max_scroll)
+            .unwrap_or_default();
+        if vertical {
+            self.scroll.y = value.clamp(px(0.), max.y);
+        } else {
+            self.scroll.x = value.clamp(px(0.), max.x);
+        }
+        self.autoscroll = false;
+    }
+
+    fn refresh_widest(&mut self) {
+        let buffer = self.state.buffer();
+        let version = buffer.version();
+        if self.widest.0 != Some(version) {
+            let widest = (0..buffer.len_lines())
+                .map(|line| buffer.line_len(line))
+                .max()
+                .unwrap_or(0);
+            self.widest = (Some(version), widest);
+        }
     }
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -847,7 +1008,13 @@ impl EditorView {
             (line_height * lines as f32 - visible).max(px(0.))
         };
         self.scroll.y = (self.scroll.y - delta.y).clamp(px(0.), max_y);
-        self.scroll.x = (self.scroll.x - delta.x).max(px(0.));
+        let max_x = self
+            .layout
+            .as_ref()
+            .map(|l| l.rails.max_scroll.x)
+            .unwrap_or_default()
+            .max(self.scroll.x);
+        self.scroll.x = (self.scroll.x - delta.x).clamp(px(0.), max_x);
         self.autoscroll = false;
         cx.notify();
     }
@@ -1072,6 +1239,7 @@ impl Render for EditorView {
         self.focused = focused;
         self.refresh_hunks(cx);
         self.refresh_blame(cx);
+        self.refresh_widest();
         if let Some(syntax) = &mut self.syntax {
             syntax.sync(self.state.buffer());
         }
@@ -1268,6 +1436,14 @@ struct PrepaintState {
     breakpoints: Vec<PaintQuad>,
     blame: Option<(ShapedLine, Point<Pixels>)>,
     cursor: Option<PaintQuad>,
+    rails: Rails,
+    /// Minimap lines and its viewport.
+    minimap: Vec<(ShapedLine, Point<Pixels>)>,
+    minimap_view: Option<PaintQuad>,
+    /// Marks along the vertical bar, then the thumbs.
+    scrollbars: Vec<PaintQuad>,
+    /// Arrow cursor over the scrollbars and the minimap.
+    hitboxes: Vec<Hitbox>,
 }
 
 const GUTTER_PADDING: f32 = 16.;
@@ -1337,12 +1513,18 @@ impl Element for EditorElement {
         } else {
             px(GUTTER_PADDING)
         };
+        let show_minimap = options.minimap && bounds.size.width > px(MINIMAP_MIN_EDITOR);
+        let minimap_width = if show_minimap {
+            px(MINIMAP_WIDTH)
+        } else {
+            px(0.)
+        };
         let text_bounds = Bounds::from_corners(
             point(
                 bounds.left() + gutter_width + px(TEXT_PADDING_LEFT),
                 bounds.top(),
             ),
-            bounds.bottom_right(),
+            point(bounds.right() - minimap_width, bounds.bottom()),
         );
 
         let (cursor_line, cursor_col) = state.cursor_point();
@@ -1546,12 +1728,82 @@ impl Element for EditorElement {
             }
         }
 
+        let content_width = digit_width * (editor.widest.1 + 4) as f32;
+        let max_scroll_x = (content_width - text_bounds.size.width)
+            .max(px(0.))
+            .max(scroll.x);
+        let max_scroll = point(max_scroll_x, max_scroll_y);
+        let dragging = editor.drag.is_some();
+        let (mut rails, mut scrollbars) =
+            scrollbars(text_bounds, scroll, max_scroll, dragging, &theme);
+        // where the changes and find results are, along the vertical bar
+        if let Some(rail) = rails.vertical {
+            let track = rail.track;
+            let lines = total_lines.max(1) as f32;
+            let at = |line: usize| track.top() + track.size.height * (line as f32 / lines);
+            let mut marks = Vec::new();
+            for hunk in &editor.hunks {
+                let color = match hunk.change {
+                    Change::Added => theme.git_added,
+                    Change::Modified => theme.git_modified,
+                    Change::Deleted => theme.git_deleted,
+                };
+                let top = at(hunk.lines.start);
+                let height = (at(hunk.lines.end) - top).max(px(2.));
+                marks.push(fill(
+                    Bounds::new(point(track.left(), top), size(px(3.), height)),
+                    color,
+                ));
+            }
+            for m in matches.iter().take(5_000) {
+                let top = at(buffer.char_to_line(m.start));
+                marks.push(fill(
+                    Bounds::new(point(track.right() - px(3.), top), size(px(3.), px(2.))),
+                    theme.search_match,
+                ));
+            }
+            scrollbars.splice(0..0, marks);
+        }
+
+        let mut minimap_view = None;
+        let minimap = if show_minimap {
+            let area = Bounds::from_corners(
+                point(text_bounds.right(), bounds.top()),
+                bounds.bottom_right(),
+            );
+            let (rail, lines, view) = minimap(
+                area,
+                editor,
+                &theme,
+                &text_system,
+                (line_height, scroll.y, max_scroll_y, text_bounds.size.height),
+                dragging,
+            );
+            rails.minimap = Some(rail);
+            minimap_view = Some(view);
+            lines
+        } else {
+            Vec::new()
+        };
+        rails.max_scroll = max_scroll;
+        let mut hitboxes = Vec::new();
+        for area in [
+            rails.vertical.map(|r| r.track),
+            rails.horizontal.map(|r| r.track),
+            rails.minimap.map(|r| r.bounds),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            hitboxes.push(window.insert_hitbox(area, HitboxBehavior::Normal));
+        }
+
         let cursor_y = text_bounds.top() + line_height * cursor_line as f32 - scroll.y;
         let active_line = (selection.is_empty() && options.highlight_current_line).then(|| {
             fill(
                 Bounds::from_corners(
                     point(bounds.left(), cursor_y),
-                    point(bounds.right(), cursor_y + line_height),
+                    point(text_bounds.right(), cursor_y + line_height),
                 ),
                 theme.active_line,
             )
@@ -1667,6 +1919,11 @@ impl Element for EditorElement {
             search_matches,
             active_line,
             cursor,
+            rails,
+            minimap,
+            minimap_view,
+            scrollbars,
+            hitboxes,
         }
     }
 
@@ -1759,7 +2016,30 @@ impl Element for EditorElement {
                     }
                 },
             );
+            if let Some(map) = prepaint.rails.minimap {
+                window.with_content_mask(Some(ContentMask { bounds: map.bounds }), |window| {
+                    for (line, origin) in &prepaint.minimap {
+                        let _ = line.paint(
+                            *origin,
+                            map.line_height,
+                            gpui::TextAlign::Left,
+                            None,
+                            window,
+                            cx,
+                        );
+                    }
+                    if let Some(view) = prepaint.minimap_view.take() {
+                        window.paint_quad(view);
+                    }
+                });
+            }
+            for q in prepaint.scrollbars.drain(..) {
+                window.paint_quad(q);
+            }
         });
+        for hitbox in &prepaint.hitboxes {
+            window.set_cursor_style(CursorStyle::Arrow, hitbox);
+        }
 
         let snapshot = LayoutSnapshot {
             text_bounds,
@@ -1767,6 +2047,7 @@ impl Element for EditorElement {
             scroll,
             first_line: prepaint.first_line,
             lines: std::mem::take(&mut prepaint.lines),
+            rails: prepaint.rails,
         };
         self.editor.update(cx, |editor, _| {
             editor.scroll = scroll;
@@ -1774,6 +2055,177 @@ impl Element for EditorElement {
             editor.layout = Some(snapshot);
         });
     }
+}
+
+/// Thumbs for both directions; a direction with nothing to scroll gets none.
+fn scrollbars(
+    text: Bounds<Pixels>,
+    scroll: Point<Pixels>,
+    max: Point<Pixels>,
+    dragging: bool,
+    theme: &reicod_ui::Theme,
+) -> (Rails, Vec<PaintQuad>) {
+    let bar = px(SCROLLBAR_WIDTH);
+    let color = Hsla {
+        a: if dragging { 0.5 } else { 0.28 },
+        ..theme.text_muted
+    };
+    let mut rails = Rails::default();
+    let mut quads = Vec::new();
+    // (track length, visible length, scroll, max) -> (thumb start, thumb length, ratio)
+    let thumb = |track: Pixels, visible: Pixels, value: Pixels, max: Pixels| {
+        let len = (track * (visible / (visible + max)))
+            .max(px(24.))
+            .min(track);
+        let travel = track - len;
+        let ratio = if travel > px(0.) { max / travel } else { 0. };
+        (travel * (value / max), len, ratio)
+    };
+    if max.y > px(0.) {
+        let track =
+            Bounds::from_corners(point(text.right() - bar, text.top()), text.bottom_right());
+        let (start, len, ratio) = thumb(track.size.height, text.size.height, scroll.y, max.y);
+        let thumb = Bounds::new(
+            point(track.left() + px(2.), track.top() + start),
+            size(bar - px(4.), len),
+        );
+        quads.push(fill(thumb, color).corner_radii(px(3.)));
+        rails.vertical = Some(Rail {
+            track,
+            thumb,
+            ratio,
+        });
+    }
+    if max.x > px(0.) {
+        let right = text.right()
+            - if rails.vertical.is_some() {
+                bar
+            } else {
+                px(0.)
+            };
+        let track = Bounds::from_corners(
+            point(text.left(), text.bottom() - bar),
+            point(right, text.bottom()),
+        );
+        let (start, len, ratio) = thumb(track.size.width, text.size.width, scroll.x, max.x);
+        let thumb = Bounds::new(
+            point(track.left() + start, track.top() + px(2.)),
+            size(len, bar - px(4.)),
+        );
+        quads.push(fill(thumb, color).corner_radii(px(3.)));
+        rails.horizontal = Some(Rail {
+            track,
+            thumb,
+            ratio,
+        });
+    }
+    (rails, quads)
+}
+
+/// The whole file in tiny text, colored like the code, with the visible part
+/// marked. `view` is (line height, scroll, max scroll, visible height).
+fn minimap(
+    area: Bounds<Pixels>,
+    editor: &EditorView,
+    theme: &reicod_ui::Theme,
+    text_system: &gpui::WindowTextSystem,
+    view: (Pixels, Pixels, Pixels, Pixels),
+    dragging: bool,
+) -> (MinimapRail, Vec<(ShapedLine, Point<Pixels>)>, PaintQuad) {
+    let (line_height, scroll_y, max_scroll_y, visible) = view;
+    let buffer = editor.state.buffer();
+    let rope = buffer.rope();
+    let total = buffer.len_lines();
+    let mlh = px(MINIMAP_LINE);
+    let font_size = px(MINIMAP_FONT);
+    let buffer_font = font(theme.buffer_font_family.clone());
+    let run = |len: usize, color: Hsla| TextRun {
+        len,
+        font: buffer_font.clone(),
+        color: Hsla { a: 0.8, ..color },
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    // a minimap taller than the editor scrolls along with it
+    let overflow = (mlh * total as f32 - area.size.height).max(px(0.));
+    let offset = if max_scroll_y > px(0.) {
+        overflow * (scroll_y / max_scroll_y).clamp(0., 1.)
+    } else {
+        px(0.)
+    };
+    let first = ((offset / mlh).floor() as usize).min(total);
+    let last = (first + (area.size.height / mlh).ceil() as usize + 1).min(total);
+
+    let highlights = editor
+        .syntax
+        .as_ref()
+        .map(|s| s.highlights(rope, rope.line_to_byte(first)..rope.line_to_byte(last)))
+        .unwrap_or_default();
+    let mut lines = Vec::with_capacity(last - first);
+    let mut next = 0;
+    for line in first..last {
+        // as much as fits, tabs as one space like the editor
+        let text: String = buffer
+            .line_text(line)
+            .chars()
+            .take(MINIMAP_COLUMNS)
+            .map(|c| if c == '\t' { ' ' } else { c })
+            .collect();
+        if text.trim().is_empty() {
+            continue;
+        }
+        let line_byte = rope.line_to_byte(line);
+        let line_end = line_byte + text.len();
+        while highlights
+            .get(next)
+            .is_some_and(|h| h.range.end <= line_byte)
+        {
+            next += 1;
+        }
+        let colors: Vec<_> = highlights[next..]
+            .iter()
+            .take_while(|h| h.range.start < line_end)
+            .filter(|h| h.range.end > line_byte)
+            .filter_map(|h| {
+                let color = theme.syntax_color(h.id.name())?;
+                Some((
+                    h.range.start.max(line_byte) - line_byte..h.range.end.min(line_end) - line_byte,
+                    color,
+                ))
+            })
+            .collect();
+        let runs = text_runs(text.len(), &colors, &[], theme.text, &run);
+        let shaped = text_system.shape_line(text.into(), font_size, &runs, None);
+        let y = area.top() + mlh * line as f32 - offset;
+        lines.push((shaped, point(area.left() + px(6.), y)));
+    }
+
+    // the part of the file on screen
+    let top = area.top() + mlh * (scroll_y / line_height) - offset;
+    let height = mlh * (visible / line_height);
+    let viewport = fill(
+        Bounds::new(point(area.left(), top), size(area.size.width, height)),
+        Hsla {
+            a: if dragging { 0.12 } else { 0.07 },
+            ..theme.text
+        },
+    );
+    let ratio = if overflow > px(0.) {
+        max_scroll_y / (area.size.height - height).max(px(1.))
+    } else {
+        line_height / mlh
+    };
+    (
+        MinimapRail {
+            bounds: area,
+            offset,
+            line_height: mlh,
+            ratio,
+        },
+        lines,
+        viewport,
+    )
 }
 
 // GPUI lays out lines in UTF-8 bytes, the core uses chars.

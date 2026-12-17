@@ -233,6 +233,8 @@ pub struct EditorSettings {
     pub cursor_blink: bool,
     /// Let the last line scroll up to the top of the editor.
     pub scroll_beyond_last_line: bool,
+    /// The whole file in miniature beside the scrollbar.
+    pub minimap: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -441,6 +443,7 @@ impl Default for EditorSettings {
             cursor_shape: CursorShape::Bar,
             cursor_blink: true,
             scroll_beyond_last_line: true,
+            minimap: true,
         }
     }
 }
@@ -637,6 +640,7 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 # cursor_shape = "bar"      # bar | block | underline
 # cursor_blink = true
 # scroll_beyond_last_line = true
+# minimap = true
 
 [search]                    # как начинается поиск (Ctrl+F)
 # case_sensitive = false

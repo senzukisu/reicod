@@ -4,6 +4,14 @@
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each stage of the roadmap
 is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, like 0.3.1.
 
+## [Unreleased]
+
+### Added
+- **Minimap.** The whole file in tiny colored text on the right, with the part on screen
+  marked. Click or drag it to move around (`[editor] minimap`).
+- **Scrollbars** in the editor, both ways. The vertical one also shows where the git
+  changes and find results are.
+
 ## [0.3.1] «Marginalia» — 2026-12-16
 
 ### Fixed

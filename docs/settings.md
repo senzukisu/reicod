@@ -45,6 +45,7 @@ highlight_current_line = true
 cursor_shape = "bar"        # bar | block | underline
 cursor_blink = true
 scroll_beyond_last_line = true
+minimap = true              # the whole file in miniature on the right
 
 [search]                    # how Find (Ctrl+F) starts out
 case_sensitive = false

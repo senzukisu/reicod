@@ -880,7 +880,8 @@ impl SettingsWindow {
                 },
                 Section {
                     title: t("Прокрутка", "Scrolling").into(),
-                    rows: vec![Row::new(
+                    rows: vec![
+                        Row::new(
                         t("За последнюю строку", "Beyond the last line"),
                         toggle(
                             "scroll-beyond".into(),
@@ -892,6 +893,19 @@ impl SettingsWindow {
                     .description(t(
                         "Последнюю строку можно поднять к верху окна.",
                         "The last line can scroll up to the top.",
+                    )),
+                    Row::new(
+                        t("Миникарта", "Minimap"),
+                        toggle(
+                            "minimap".into(),
+                            s.editor.minimap,
+                            path(&["editor", "minimap"]),
+                            cx,
+                        ),
+                    )
+                    .description(t(
+                        "Весь файл в миниатюре справа. Клик переносит к месту.",
+                        "The whole file in miniature on the right. Click to jump there.",
                     ))],
                 },
                 Section {
