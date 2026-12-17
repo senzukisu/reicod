@@ -269,4 +269,75 @@ mod live {
         let avatar = super::avatar(&user).unwrap();
         assert!(avatar.len() > 100);
     }
+
+    /// Publishes a note the way the app does, reads it back, updates it, deletes it.
+    #[test]
+    #[ignore]
+    fn publishes_a_note() {
+        use crate::gist;
+        let token = super::gh_cli_token().expect("gh is not signed in");
+        let scopes = gist::scopes(&token).unwrap();
+        assert!(gist::can_write_gists(&scopes), "{scopes:?}");
+
+        let description = gist::note_description("ReiCod live test");
+        let files = [(
+            "Live test.md".to_owned(),
+            "# Live test\n\nSee [[Other]].\n".to_owned(),
+        )];
+        let created = gist::create_gist(&token, &description, true, &files).unwrap();
+        let result = std::panic::catch_unwind(|| {
+            assert!(created.public);
+            let read = gist::get_gist(&token, &created.id).unwrap();
+            assert_eq!(
+                read.description.as_deref(),
+                Some("ReiCod live test #reicod")
+            );
+            assert!(read.text("Live test.md").unwrap().contains("[[Other]]"));
+            // a rename: new file in, old file out
+            gist::update_gist(
+                &token,
+                &created.id,
+                &description,
+                &[
+                    ("Live test.md".into(), None),
+                    ("Renamed.md".into(), Some("# Renamed\n".into())),
+                ],
+            )
+            .unwrap();
+            let read = gist::get_gist(&token, &created.id).unwrap();
+            assert_eq!(read.files.keys().collect::<Vec<_>>(), ["Renamed.md"]);
+            assert!(gist::list_gists(&token)
+                .unwrap()
+                .iter()
+                .any(|g| g.id == created.id));
+        });
+        gist::delete_gist(&token, &created.id).unwrap();
+        let gone = gist::get_gist(&token, &created.id).unwrap_err();
+        assert!(gone.0.contains("404"), "{}", gone.0);
+        result.unwrap();
+    }
+
+    /// A secret gist like the settings one, made and removed.
+    #[test]
+    #[ignore]
+    fn secret_gist() {
+        use crate::gist;
+        let token = super::gh_cli_token().expect("gh is not signed in");
+        let created = gist::create_gist(
+            &token,
+            "ReiCod live test (secret)",
+            false,
+            &[("settings.toml".into(), "[ui]\nlanguage = \"ru\"\n".into())],
+        )
+        .unwrap();
+        let read = gist::get_gist(&token, &created.id);
+        gist::delete_gist(&token, &created.id).unwrap();
+        let read = read.unwrap();
+        assert!(!read.public);
+        assert!(crate::sync::parse_time(&read.updated_at).unwrap() > 1_700_000_000);
+        assert_eq!(
+            read.text("settings.toml"),
+            Some("[ui]\nlanguage = \"ru\"\n")
+        );
+    }
 }

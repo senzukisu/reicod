@@ -420,6 +420,41 @@ mod tests {
         assert_eq!(note_title(p, "#tag line"), "Borrow checker");
     }
 
+    /// Two folders as two computers, through the real `reicod-notes` repository
+    /// (made private if missing). The test note is removed again at the end.
+    /// `cargo test -p reicod-app live_notes -- --ignored`
+    #[test]
+    #[ignore]
+    fn live_notes_between_two_folders() {
+        let token = reicod_github::gh_cli_token().expect("gh is not signed in");
+        let login = reicod_github::user(&token).unwrap().login;
+        let url = gist::ensure_notes_repo(&token, &login).unwrap();
+        let auth = Auth {
+            email: format!("{login}@users.noreply.github.com"),
+            name: login,
+            token: Some(token),
+        };
+        let base = std::env::temp_dir().join(format!("reicod-live-notes-{}", std::process::id()));
+        let (a, b) = (base.join("a"), base.join("b"));
+        let _ = std::fs::remove_dir_all(&base);
+
+        notes_sync::sync(&a, &url, &auth).unwrap();
+        std::fs::write(a.join("Live test.md"), "# Live test\n").unwrap();
+        notes_sync::sync(&a, &url, &auth).unwrap();
+        notes_sync::sync(&b, &url, &auth).unwrap();
+        assert!(b.join("Live test.md").is_file());
+
+        std::fs::remove_file(b.join("Live test.md")).unwrap();
+        notes_sync::sync(&b, &url, &auth).unwrap();
+        notes_sync::sync(&a, &url, &auth).unwrap();
+        assert!(!a.join("Live test.md").exists());
+        // the token went through the environment only
+        let config = std::fs::read_to_string(a.join(".git/config")).unwrap();
+        assert!(!config.contains(auth.token.as_deref().unwrap()));
+        assert!(!config.to_lowercase().contains("authorization"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn published_keys_ignore_slashes_and_case() {
         assert_eq!(
