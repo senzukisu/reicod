@@ -24,6 +24,7 @@ pub struct Settings {
     pub layout: LayoutSettings,
     pub git: GitSettings,
     pub discord: DiscordSettings,
+    pub sync: SyncSettings,
 }
 
 /// `[discord]`: Rich Presence. Text left out falls back to the defaults the
@@ -176,6 +177,26 @@ impl Default for LayoutSettings {
             language: true,
             project_button: true,
             account_button: true,
+        }
+    }
+}
+
+/// `[sync]`: what goes through the GitHub account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SyncSettings {
+    /// settings.toml in a secret gist, the same on every computer.
+    pub settings: bool,
+    /// The notes folder kept in a private `reicod-notes` repository.
+    /// Empty means `Documents/ReiCod Notes`.
+    pub notes_folder: Option<String>,
+}
+
+impl Default for SyncSettings {
+    fn default() -> Self {
+        Self {
+            settings: true,
+            notes_folder: None,
         }
     }
 }
@@ -415,6 +436,7 @@ impl Default for Settings {
             layout: LayoutSettings::default(),
             git: GitSettings::default(),
             discord: DiscordSettings::default(),
+            sync: SyncSettings::default(),
         }
     }
 }
@@ -666,6 +688,12 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 # worktree_button = true
 # gutter = true             # полоски у изменённых строк
 # inline_blame = true       # кто и когда менял строку с курсором
+
+# Синхронизация через аккаунт GitHub
+[sync]
+# settings = true           # этот файл в секретном gist, одинаковый на всех компьютерах
+# notes_folder = ""         # папка заметок в приватном репозитории reicod-notes;
+                            # пусто — «Документы/ReiCod Notes»
 
 # Статус в Discord. Переменные: {file} {path} {extension} {language} {project}
 # {branch} {line} {column} {lines} {app} {version}; [ … ] пропадает, если

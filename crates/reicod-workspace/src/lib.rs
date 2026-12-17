@@ -5,6 +5,7 @@ pub mod fuzzy;
 pub mod git;
 pub mod git_cli;
 pub mod git_status;
+pub mod notes_sync;
 pub mod pane_group;
 pub mod project_search;
 

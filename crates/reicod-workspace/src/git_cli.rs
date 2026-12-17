@@ -53,6 +53,17 @@ pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String, GitError> {
     run(command(root, args), None)
 }
 
+/// Like `git`, with extra environment variables (credentials, identity).
+pub(crate) fn git_env(
+    root: &Path,
+    args: &[&str],
+    env: &[(String, String)],
+) -> Result<String, GitError> {
+    let mut command = command(root, args);
+    command.envs(env.iter().map(|(k, v)| (k, v)));
+    run(command, None)
+}
+
 /// Like `git`, with `input` written to its stdin.
 pub(crate) fn git_with_input(root: &Path, args: &[&str], input: &str) -> Result<String, GitError> {
     run(command(root, args), Some(input))

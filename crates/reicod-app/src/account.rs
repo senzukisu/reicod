@@ -24,6 +24,10 @@ pub enum State {
     SignedIn {
         user: User,
         avatar: Option<Arc<Image>>,
+        /// For sync and publishing; never shown.
+        token: String,
+        /// The token may write gists. Signed in before gists were asked for: no.
+        gists: bool,
     },
 }
 
@@ -54,6 +58,16 @@ pub fn account(cx: &App) -> Entity<Account> {
 }
 
 impl Account {
+    /// Token, login and whether gists are allowed, when signed in.
+    pub fn session(&self) -> Option<(String, String, bool)> {
+        match &self.state {
+            State::SignedIn {
+                user, token, gists, ..
+            } => Some((token.clone(), user.login.clone(), *gists)),
+            _ => None,
+        }
+    }
+
     pub fn avatar(&self) -> Option<Arc<Image>> {
         match &self.state {
             State::SignedIn { avatar, .. } => avatar.clone(),
@@ -206,6 +220,9 @@ impl Account {
             let token = token.clone();
             cx.background_spawn(async move {
                 let user = github::user(&token)?;
+                let gists = github::gist::scopes(&token)
+                    .map(|s| github::gist::can_write_gists(&s))
+                    .unwrap_or(true);
                 let avatar = match github::avatar(&user) {
                     Ok(bytes) => {
                         save_avatar(&user.login, &bytes);
@@ -216,20 +233,25 @@ impl Account {
                         cached_avatar(&user.login)
                     }
                 };
-                Ok::<_, github::Error>((user, avatar))
+                Ok::<_, github::Error>((user, avatar, gists))
             })
         };
         self._task = Some(cx.spawn(async move |this, cx| {
             let result = fetch.await;
             let _ = this.update(cx, |this, cx| match result {
-                Ok((user, avatar)) => {
+                Ok((user, avatar, gists)) => {
                     if save {
                         cx.write_credentials(CREDENTIALS_URL, &user.login, token.as_bytes())
                             .detach_and_log_err(cx);
                     }
                     let avatar = avatar
                         .map(|bytes| Arc::new(Image::from_bytes(image_format(&bytes), bytes)));
-                    this.state = State::SignedIn { user, avatar };
+                    this.state = State::SignedIn {
+                        user,
+                        avatar,
+                        token: token.clone(),
+                        gists,
+                    };
                     this.error = None;
                     cx.notify();
                 }

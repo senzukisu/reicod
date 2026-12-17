@@ -72,6 +72,10 @@ worktree_button = true
 gutter = true               # marks next to lines changed since the last commit
 inline_blame = true         # who changed the cursor line and when, at its end
 
+[sync]
+settings = true             # this file in a secret gist, the same on every computer
+notes_folder = ""           # empty: Documents/ReiCod Notes
+
 [discord]
 enabled = true
 details = "Editing {file}"
@@ -171,6 +175,26 @@ confirm, and ReiCod signs in. Your password never goes through ReiCod.
 
 The token is kept in the Windows Credential Manager, not in a file. **Sign out** in the
 account menu removes it.
+
+ReiCod asks for your profile, repositories and gists. If you signed in before 0.4, sign
+out and in again once so it can write gists.
+
+## Sync
+
+Everything goes through your GitHub account; nothing is stored anywhere else.
+
+- **Settings.** `settings.toml` lives in a secret gist called "ReiCod settings". On a new
+  computer ReiCod takes it from there; after that, whichever side changed last wins. The
+  file it replaced stays next to it as `settings.toml.bak`. Turn it off with
+  `[sync] settings = false`.
+- **My notes** (File → My notes) opens `Documents/ReiCod Notes`, or `[sync] notes_folder`.
+  It is kept in your private `reicod-notes` repository, created on first use: a commit a
+  little after you save, and a pull when you come back to the window. When two computers
+  change the same lines, the git panel opens on the conflict.
+- **Publishing.** File → Publish the note on the website makes the open note a public
+  gist with `#reicod` in its description. The website shows it at
+  `senzukisu.github.io/reicod/note.html?g=<id>` and on your profile there; the link is
+  copied. Publishing again updates it. "Take the note off the website" deletes the gist.
 
 ## Custom languages
 

@@ -7,15 +7,18 @@
 //!
 //! Everything here blocks; the app calls it from a background thread.
 
+pub mod gist;
 pub mod release;
+pub mod sync;
 
 use std::process::Command;
 use std::time::Duration;
 
 use serde::Deserialize;
 
-/// Scopes: profile, plus repo access for future push/PR features.
-pub const SCOPES: &str = "read:user repo";
+/// Scopes: profile, repositories (the notes repository among them) and gists
+/// (published notes, synced settings).
+pub const SCOPES: &str = "read:user repo gist";
 const USER_AGENT: &str = concat!("ReiCod/", env!("CARGO_PKG_VERSION"));
 
 #[derive(Debug)]

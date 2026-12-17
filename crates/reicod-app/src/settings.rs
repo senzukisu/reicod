@@ -72,6 +72,10 @@ pub fn reload(cx: &mut App) {
         }
     }
     apply(cx);
+    // changed here or by hand: the account gets it too
+    if text.is_some() {
+        crate::sync::sync_settings(cx);
+    }
 }
 
 /// Changes the file from the UI, keeping the user's comments.

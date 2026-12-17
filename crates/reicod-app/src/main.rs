@@ -23,6 +23,7 @@ mod picker;
 mod project_search;
 mod settings;
 mod settings_window;
+mod sync;
 mod terminal_panel;
 mod terminal_view;
 mod text_input;
@@ -68,6 +69,7 @@ fn main() {
             settings::init(cx);
             whats_new::init(cx);
             account::init(cx);
+            sync::init(cx);
             updater::init(cx);
             discord::init(cx);
             debugger::init(cx);

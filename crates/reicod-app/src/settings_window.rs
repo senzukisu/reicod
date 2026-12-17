@@ -652,6 +652,7 @@ impl SettingsWindow {
                         )),
                     ],
                 },
+                self.sync_section(s, cx),
                 Section {
                     title: t("Редактор", "Editor").into(),
                     rows: vec![Row::new(
@@ -671,6 +672,76 @@ impl SettingsWindow {
                         "At the end of the cursor line: who changed it, when, and in which commit.",
                     ))],
                 },
+            ],
+        }
+    }
+
+    /// Settings and notes through the GitHub account.
+    fn sync_section(&self, s: &Settings, cx: &mut Context<Self>) -> Section {
+        let theme = theme(cx).clone();
+        let signed_in = crate::account::account(cx).read(cx).session().is_some();
+        let folder = crate::sync::notes_folder(cx)
+            .map(|f| f.display().to_string())
+            .unwrap_or_default();
+        let status = if signed_in {
+            crate::sync::settings_status(cx).unwrap_or_default()
+        } else {
+            t(
+                "Работает после входа через GitHub (аватар справа вверху).",
+                "Works once you sign in with GitHub (the avatar at the top right).",
+            )
+            .to_owned()
+        };
+        let workspace = self.workspace;
+        let open_notes =
+            button("sync-notes-open", t("Открыть", "Open"), &theme).on_click(move |_, _, cx| {
+                let _ = workspace.update(cx, |workspace, window, cx| {
+                    workspace.open_my_notes(&crate::workspace::OpenMyNotes, window, cx)
+                });
+            });
+        let sync_now = button("sync-settings-now", t("Сейчас", "Now"), &theme)
+            .on_click(|_, _, cx| crate::sync::sync_settings(cx));
+        Section {
+            title: t("Синхронизация через GitHub", "Sync through GitHub").into(),
+            rows: vec![
+                Row::new(
+                    t("Настройки", "Settings"),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .when(signed_in && s.sync.settings, |el| el.child(sync_now))
+                        .child(toggle(
+                            "sync-settings".into(),
+                            s.sync.settings,
+                            path(&["sync", "settings"]),
+                            cx,
+                        )),
+                )
+                .description(SharedString::from(format!(
+                    "{} {status}",
+                    t(
+                        "settings.toml в секретном gist — одинаковые настройки на всех компьютерах. Прежний файл остаётся рядом как settings.toml.bak.",
+                        "settings.toml in a secret gist: the same settings on every computer. The previous file stays next to it as settings.toml.bak.",
+                    )
+                ))),
+                Row::new(t("Мои заметки", "My notes"), open_notes).description(SharedString::from(
+                    format!(
+                        "{} {folder}",
+                        t(
+                            "Папка, которая синхронизируется с вашим приватным репозиторием reicod-notes: после сохранения и при возвращении в окно. Другая папка — [sync] notes_folder.",
+                            "A folder synced with your private reicod-notes repository, after saving and when you come back to the window. Another folder: [sync] notes_folder.",
+                        )
+                    ),
+                )),
+                Row::new(
+                    t("Публикация заметок", "Publishing notes"),
+                    div(),
+                )
+                .description(t(
+                    "Файл → «Опубликовать заметку на сайте»: публичный gist, который показывает сайт ReiCod и ваш профиль на нём. Убрать — командой «Убрать заметку с сайта».",
+                    "File → Publish the note on the website: a public gist the ReiCod website shows, on your profile too. Take it down with \"Take the note off the website\".",
+                )),
             ],
         }
     }

@@ -79,8 +79,12 @@ tabs and full-screen programs like `vim` and `htop` work.
 ### 🌿 Git panel and the title bar
 `Ctrl+Shift+G` opens the changes: stage files, commit, amend, pull and push, settle
 conflicts and look through the history. The title bar switches or creates branches,
-pops stashes and jumps between worktrees. Sign in with
-GitHub and your avatar shows up top.
+pops stashes and jumps between worktrees.
+
+### ☁️ Sync through GitHub
+Sign in and your settings follow you to every computer. **My notes** live in your
+private repository and stay the same everywhere. Publish a note and it shows up on the
+ReiCod website, on your profile there.
 
 </td>
 <td valign="top">

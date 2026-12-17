@@ -60,7 +60,11 @@ actions!(
         StepOut,
         ToggleDebugPanel,
         NewNote,
-        SearchTags
+        SearchTags,
+        PublishNote,
+        UnpublishNote,
+        OpenMyNotes,
+        SyncNotes
     ]
 );
 
@@ -68,6 +72,9 @@ pub const KEY_CONTEXT: &str = "Workspace";
 
 pub const REPO: &str = "senzukisu/reicod";
 pub const REPO_URL: &str = "https://github.com/senzukisu/reicod";
+
+/// Notes are synced this long after the last save, so typing doesn't push every few seconds.
+const NOTES_SYNC_DELAY: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Ctrl+P stops listing after this many files.
 const MAX_PROJECT_FILES: usize = 50_000;
@@ -130,6 +137,22 @@ pub fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
             Box::new(TogglePreview),
         ),
         (t("Заметки по тегу", "Notes by tag"), Box::new(SearchTags)),
+        (
+            t(
+                "Опубликовать заметку на сайте",
+                "Publish the note on the website",
+            ),
+            Box::new(PublishNote),
+        ),
+        (
+            t("Убрать заметку с сайта", "Take the note off the website"),
+            Box::new(UnpublishNote),
+        ),
+        (t("Мои заметки", "My notes"), Box::new(OpenMyNotes)),
+        (
+            t("Синхронизировать заметки", "Sync notes"),
+            Box::new(SyncNotes),
+        ),
         (
             t("Панель заметки", "Note panel"),
             Box::new(ToggleNotesPanel),
@@ -224,6 +247,9 @@ pub struct Workspace {
     git_panel: Entity<crate::git_panel::GitPanel>,
     /// The git panel takes the file tree's place.
     git_open: bool,
+    /// The next sync of the notes folder, a little after the last save.
+    notes_sync: Option<Task<()>>,
+    notes_synced: Option<std::time::Instant>,
     debug_panel: Entity<crate::debugger::DebugPanel>,
     debug_open: bool,
 }
@@ -265,6 +291,14 @@ impl Workspace {
                     this.update_title_bar(cx);
                     if this.git_open {
                         this.git_panel.update(cx, |panel, cx| panel.refresh(cx));
+                    }
+                    crate::sync::window_activated(cx);
+                    // notes written on another computer since
+                    let stale = this
+                        .notes_synced
+                        .is_none_or(|at| at.elapsed() > std::time::Duration::from_secs(60));
+                    if stale && this.notes_folder_open(cx) {
+                        this.schedule_notes_sync(std::time::Duration::ZERO, window, cx);
                     }
                     crate::settings::reload(cx);
                     // a commit made elsewhere moves what the git gutter compares with
@@ -340,6 +374,8 @@ impl Workspace {
             tree_open: true,
             git_panel,
             git_open: false,
+            notes_sync: None,
+            notes_synced: None,
             debug_panel,
             debug_open: false,
         };
@@ -394,6 +430,9 @@ impl Workspace {
                     EditorEvent::Saved(path) => {
                         if self.git_open {
                             self.git_panel.update(cx, |panel, cx| panel.refresh(cx));
+                        }
+                        if crate::sync::is_in_notes_folder(path, cx) {
+                            self.schedule_notes_sync(NOTES_SYNC_DELAY, window, cx);
                         }
                         if crate::settings::is_settings_file(path, cx) {
                             crate::settings::reload(cx);
@@ -1519,6 +1558,155 @@ impl Workspace {
     }
 
     /// The site signs in with GitHub on its own and shows whoever is signed in there.
+    /// Puts the open note on the website as a public gist and copies its address.
+    fn publish_note(&mut self, _: &PublishNote, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.active_editor(cx) else {
+            return;
+        };
+        let Some(path) = editor.read(cx).path().filter(|p| reicod_notes::is_note(p)) else {
+            self.message = Some(t("Откройте заметку (.md)", "Open a note (.md) first").into());
+            cx.notify();
+            return;
+        };
+        let text = editor.read(cx).state().text();
+        self.message = Some(t("Публикуем…", "Publishing…").into());
+        cx.notify();
+        let task = crate::sync::publish_note(path, text, cx);
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.message = Some(match result {
+                    Ok(url) => {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(url.clone()));
+                        cx.open_url(&url);
+                        t(
+                            "Заметка на сайте, ссылка скопирована",
+                            "The note is on the website, link copied",
+                        )
+                        .into()
+                    }
+                    Err(err) => err.into(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn unpublish_note(&mut self, _: &UnpublishNote, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.active_editor(cx).and_then(|e| e.read(cx).path()) else {
+            return;
+        };
+        let task = crate::sync::unpublish_note(path, cx);
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.message = Some(match result {
+                    Ok(()) => t("Заметка убрана с сайта", "The note is off the website").into(),
+                    Err(err) => err.into(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn notes_folder_open(&self, cx: &App) -> bool {
+        let root = self.file_tree.read(cx).root_path();
+        root.is_some_and(|root| {
+            crate::sync::notes_folder(cx).is_some_and(|folder| {
+                crate::sync::is_in_notes_folder(&root, cx)
+                    && crate::sync::is_in_notes_folder(&folder, cx)
+                    && root.components().count() == folder.components().count()
+            })
+        })
+    }
+
+    /// The notes folder, synced with the account's `reicod-notes` repository.
+    pub fn open_my_notes(&mut self, _: &OpenMyNotes, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::account::account(cx).read(cx).session().is_none() {
+            self.message = Some(
+                t(
+                    "Войдите через GitHub: заметки хранятся в вашем приватном репозитории",
+                    "Sign in with GitHub: the notes live in your private repository",
+                )
+                .into(),
+            );
+            cx.notify();
+            return;
+        }
+        let Some(folder) = crate::sync::notes_folder(cx) else {
+            return;
+        };
+        let _ = std::fs::create_dir_all(&folder);
+        self.open_folder_path(&folder, window, cx);
+        self.schedule_notes_sync(std::time::Duration::ZERO, window, cx);
+    }
+
+    fn sync_notes_now(&mut self, _: &SyncNotes, window: &mut Window, cx: &mut Context<Self>) {
+        self.schedule_notes_sync(std::time::Duration::ZERO, window, cx);
+    }
+
+    /// Syncs the notes folder after `delay`; a newer call replaces a waiting one.
+    fn schedule_notes_sync(
+        &mut self,
+        delay: std::time::Duration,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if crate::account::account(cx).read(cx).session().is_none() {
+            return;
+        }
+        self.notes_sync = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(delay).await;
+            let Ok(task) = this.update(cx, |this, cx| {
+                this.message = Some(t("Синхронизируем заметки…", "Syncing notes…").into());
+                cx.notify();
+                crate::sync::sync_notes(cx)
+            }) else {
+                return;
+            };
+            let result = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                use reicod_workspace::notes_sync::Outcome;
+                this.notes_synced = Some(std::time::Instant::now());
+                this.message = Some(match result {
+                    Ok(Outcome::UpToDate) => {
+                        t("Заметки синхронизированы", "Notes are in sync").into()
+                    }
+                    Ok(Outcome::Synced { pulled, .. }) => {
+                        if pulled && this.notes_folder_open(cx) {
+                            this.reload_from_disk(window, cx);
+                            if let Some(root) = this.file_tree.read(cx).root_path() {
+                                this.scan_vault(root, cx);
+                            }
+                        }
+                        t("Заметки синхронизированы", "Notes are in sync").into()
+                    }
+                    Ok(Outcome::Conflicts(files)) => {
+                        let files = files.join(", ");
+                        if !this.git_open && this.notes_folder_open(cx) {
+                            this.toggle_git_panel(&ToggleGitPanel, window, cx);
+                        }
+                        crate::tr!(
+                            "Конфликт в заметках: {files}. Решите его в Git-панели.",
+                            "Notes conflict: {files}. Settle it in the git panel.",
+                            "Конфлікт у нотатках: {files}. Розв'яжіть його в Git-панелі."
+                        )
+                        .into()
+                    }
+                    Err(err) => crate::tr!(
+                        "Заметки не синхронизировались: {err}",
+                        "Notes didn't sync: {err}",
+                        "Нотатки не синхронізувалися: {err}"
+                    )
+                    .into(),
+                });
+                cx.notify();
+            });
+        }));
+    }
+
     fn open_web_profile(&mut self, _: &OpenWebProfile, _: &mut Window, cx: &mut Context<Self>) {
         cx.open_url("https://senzukisu.github.io/reicod/profile.html");
     }
@@ -1737,6 +1925,10 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_preview))
             .on_action(cx.listener(Self::toggle_file_tree))
             .on_action(cx.listener(Self::toggle_git_panel))
+            .on_action(cx.listener(Self::publish_note))
+            .on_action(cx.listener(Self::unpublish_note))
+            .on_action(cx.listener(Self::open_my_notes))
+            .on_action(cx.listener(Self::sync_notes_now))
             .on_action(cx.listener(Self::start_debugging))
             .on_action(cx.listener(Self::stop_debugging))
             .on_action(cx.listener(Self::pause_debugging))

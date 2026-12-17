@@ -7,6 +7,12 @@ is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, li
 ## [Unreleased]
 
 ### Added
+- **Sync through your GitHub account.** Settings travel in a secret gist, so a new
+  computer starts with yours. File → My notes opens a folder kept in your private
+  `reicod-notes` repository and synced a little after each save. File → Publish the
+  note on the website turns a note into a public gist the ReiCod website shows, on your
+  profile too, and copies the link. Signed in before? Sign out and in once to allow
+  gists.
 - **Git panel** (`Ctrl+Shift+G`, or the branch icon in the status bar), in place of the
   file tree. Changed files split into staged and not; stage or unstage one or all,
   discard with a second click to confirm. Commit from the message box with `Enter`;

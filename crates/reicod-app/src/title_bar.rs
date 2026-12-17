@@ -60,11 +60,20 @@ fn menus() -> Vec<Menu> {
                     t("Открыть папку…", "Open folder…"),
                     Box::new(ws::OpenFolder),
                 ),
+                Item(t("Мои заметки", "My notes"), Box::new(ws::OpenMyNotes)),
                 Separator,
                 Item(t("Сохранить", "Save"), Box::new(editor::Save)),
                 Item(
                     t("Закрыть вкладку", "Close tab"),
                     Box::new(pane::CloseActiveItem),
+                ),
+                Separator,
+                Item(
+                    t(
+                        "Опубликовать заметку на сайте",
+                        "Publish the note on the website",
+                    ),
+                    Box::new(ws::PublishNote),
                 ),
             ],
         },
@@ -384,7 +393,7 @@ impl TitleBar {
             .shadow_lg();
 
         let (header, signed_in): (gpui::AnyElement, bool) = match &account.read(cx).state {
-            AccountState::SignedIn { user, avatar } => {
+            AccountState::SignedIn { user, avatar, .. } => {
                 let picture = match avatar {
                     Some(avatar) => gpui::img(avatar.clone())
                         .size(px(36.))
