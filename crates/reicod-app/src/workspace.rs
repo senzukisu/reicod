@@ -64,7 +64,8 @@ actions!(
         PublishNote,
         UnpublishNote,
         OpenMyNotes,
-        SyncNotes
+        SyncNotes,
+        ShowHideTerminal
     ]
 );
 
@@ -223,6 +224,11 @@ pub struct Workspace {
     active_pane: Entity<Pane>,
     /// Shown in the status bar (save errors etc.).
     message: Option<SharedString>,
+    /// The message shown as a toast, and since when; it fades after a few seconds.
+    toast: Option<(SharedString, std::time::Instant)>,
+    /// When a popup was last closed by a click outside it. The same click must not
+    /// open it again when it lands on the button that opens it.
+    dismissed_at: Option<std::time::Instant>,
     _subscriptions: Vec<Subscription>,
     pane_subscriptions: Vec<(Entity<Pane>, Vec<Subscription>)>,
     modal: Option<Modal>,
@@ -358,6 +364,8 @@ impl Workspace {
             panes: PaneGroup::new(pane.clone()),
             active_pane: pane.clone(),
             message: None,
+            toast: None,
+            dismissed_at: None,
             _subscriptions: subscriptions,
             pane_subscriptions: Vec::new(),
             modal: None,
@@ -548,6 +556,13 @@ impl Workspace {
         {
             Ok(()) => {
                 self.message = None;
+                // a new folder shows its files, even with the tree or git panel up
+                self.tree_open = true;
+                if self.git_open {
+                    self.git_open = false;
+                    self.git_panel
+                        .update(cx, |panel, cx| panel.set_visible(false, cx));
+                }
                 self.file_tree.focus_handle(cx).focus(window, cx);
                 self.scan_vault(root.to_path_buf(), cx);
                 let root = root.to_path_buf();
@@ -840,7 +855,15 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.tree_open = !self.tree_open;
+        if self.git_open {
+            // the files take the git panel's place
+            self.git_open = false;
+            self.git_panel
+                .update(cx, |panel, cx| panel.set_visible(false, cx));
+            self.tree_open = true;
+        } else {
+            self.tree_open = !self.tree_open;
+        }
         if self.tree_open {
             self.file_tree.focus_handle(cx).focus(window, cx);
         } else if let Some(editor) = self.active_editor(cx) {
@@ -1209,7 +1232,7 @@ impl Workspace {
             "sb-terminal",
             "icons/terminal.svg",
             t("Терминал", "Terminal"),
-            Box::new(ToggleTerminal),
+            Box::new(ShowHideTerminal),
             self.terminal_open,
         ));
 
@@ -1266,9 +1289,6 @@ impl Workspace {
         for error in crate::settings::errors(cx) {
             left = left.child(div().text_color(theme.error).child(error.clone()));
         }
-        if let Some(message) = &self.message {
-            left = left.child(div().text_color(theme.text_accent).child(message.clone()));
-        }
 
         div()
             .h(px(26.))
@@ -1303,6 +1323,7 @@ impl Workspace {
             cx.subscribe_in(&picker, window, |this, _, event, window, cx| match event {
                 PickerEvent::Confirmed(ix) => this.confirm_modal(*ix, window, cx),
                 PickerEvent::Dismissed => {
+                    this.dismissed_at = Some(std::time::Instant::now());
                     this.close_modal(window, cx);
                 }
             });
@@ -1367,6 +1388,9 @@ impl Workspace {
             self.close_modal(window, cx);
             return;
         }
+        if self.modal.is_none() && self.just_dismissed() {
+            return;
+        }
         let focus = match &self.modal {
             Some(modal) => modal.restore_focus.clone(),
             None => window.focused(cx),
@@ -1399,6 +1423,9 @@ impl Workspace {
     fn search_project(&mut self, _: &SearchProject, window: &mut Window, cx: &mut Context<Self>) {
         if self.project_search.is_some() {
             self.close_project_search(window, cx);
+            return;
+        }
+        if self.just_dismissed() {
             return;
         }
         let Some(root) = self.file_tree.read(cx).root_path() else {
@@ -1438,7 +1465,10 @@ impl Workspace {
                         this.open_file_at(path, line, window, cx);
                         cx.notify();
                     }
-                    ProjectSearchEvent::Dismissed => this.close_project_search(window, cx),
+                    ProjectSearchEvent::Dismissed => {
+                        this.dismissed_at = Some(std::time::Instant::now());
+                        this.close_project_search(window, cx)
+                    }
                 }
             });
             search.read(cx).focus_handle(cx).focus(window, cx);
@@ -1460,6 +1490,12 @@ impl Workspace {
                 .detach();
             }
         }
+    }
+
+    /// True right after a click outside closed a popup: that click was meant to close it.
+    fn just_dismissed(&self) -> bool {
+        self.dismissed_at
+            .is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(400))
     }
 
     fn close_project_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1708,7 +1744,15 @@ impl Workspace {
     }
 
     fn open_web_profile(&mut self, _: &OpenWebProfile, _: &mut Window, cx: &mut Context<Self>) {
-        cx.open_url("https://senzukisu.github.io/reicod/profile.html");
+        let login = crate::account::account(cx)
+            .read(cx)
+            .session()
+            .map(|(_, login, _)| login);
+        let url = match login {
+            Some(login) => format!("https://senzukisu.github.io/reicod/profile.html?u={login}"),
+            None => "https://senzukisu.github.io/reicod/profile.html".to_owned(),
+        };
+        cx.open_url(&url);
     }
 
     fn sign_out(&mut self, _: &SignOut, _: &mut Window, cx: &mut Context<Self>) {
@@ -1833,6 +1877,22 @@ impl Workspace {
         cx.notify();
     }
 
+    /// The terminal button in the status bar: open, or close when it's open.
+    fn show_hide_terminal(
+        &mut self,
+        _: &ShowHideTerminal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.terminal_open {
+            self.terminal_open = false;
+            self.active_pane.read(cx).focus_target(cx).focus(window, cx);
+            cx.notify();
+        } else {
+            self.toggle_terminal(&ToggleTerminal, window, cx);
+        }
+    }
+
     fn new_terminal(&mut self, _: &NewTerminal, window: &mut Window, cx: &mut Context<Self>) {
         self.terminal_open = true;
         let cwd = self.file_tree.read(cx).root_path();
@@ -1907,6 +1967,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_command_palette))
             .on_action(cx.listener(Self::toggle_file_finder))
             .on_action(cx.listener(Self::toggle_terminal))
+            .on_action(cx.listener(Self::show_hide_terminal))
             .on_action(cx.listener(Self::new_terminal))
             .on_action(cx.listener(Self::about))
             .on_action(cx.listener(Self::open_keymap_settings))
@@ -2032,6 +2093,7 @@ impl Render for Workspace {
                     ))
             }))
             .children(crate::whats_new::render_notice(cx))
+            .children(self.render_toast(cx))
             .children(self.project_search.as_ref().map(|(search, _, _)| {
                 div()
                     .absolute()
@@ -2062,6 +2124,60 @@ impl Render for Workspace {
 }
 
 impl Workspace {
+    /// The latest message, at the bottom of the window for a few seconds.
+    fn render_toast(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        const SHOWN: std::time::Duration = std::time::Duration::from_secs(6);
+        let message = self.message.clone()?;
+        if self
+            .toast
+            .as_ref()
+            .is_none_or(|(shown, _)| *shown != message)
+        {
+            self.toast = Some((message.clone(), std::time::Instant::now()));
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(SHOWN).await;
+                let _ = this.update(cx, |_, cx| cx.notify());
+            })
+            .detach();
+        }
+        let (_, since) = self.toast.as_ref()?;
+        if since.elapsed() >= SHOWN {
+            return None;
+        }
+        let theme = theme(cx);
+        Some(
+            div()
+                .absolute()
+                .bottom(px(40.))
+                .left_0()
+                .w_full()
+                .flex()
+                .justify_center()
+                .child(crate::anim::appear(
+                    div()
+                        .id("toast")
+                        .max_w(px(560.))
+                        .px_4()
+                        .py_2()
+                        .rounded_lg()
+                        .bg(theme.panel_background)
+                        .border_1()
+                        .border_color(theme.border)
+                        .shadow_lg()
+                        .text_sm()
+                        .text_color(theme.text)
+                        .cursor_pointer()
+                        .child(message.clone())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.message = None;
+                            cx.notify();
+                        })),
+                    message,
+                ))
+                .into_any_element(),
+        )
+    }
+
     /// The rendered note, as wide as the editor.
     fn render_preview(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.preview_open {

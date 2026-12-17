@@ -372,7 +372,7 @@ impl SettingsWindow {
                         crate::anim::mark_toggled(&id.into());
                         this.explorer = next;
                         cx.notify();
-                        let label = reicod_explorer::label(crate::i18n::is_ru());
+                        let label = reicod_explorer::label(crate::i18n::lang().code());
                         cx.background_spawn(async move {
                             if let Ok(exe) = std::env::current_exe() {
                                 if let Err(err) = reicod_explorer::set(&exe, label, next) {

@@ -4,6 +4,21 @@
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each stage of the roadmap
 is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, like 0.3.1.
 
+## [Unreleased]
+
+### Fixed
+- The file tree button brings the files back from the git panel, and opening a folder
+  (File → My notes included) always shows its files.
+- The search, command and terminal buttons in the status bar close what they opened on
+  a second click, instead of closing and opening it again.
+- Messages like "Open a note (.md) first" or "Publishing…" show up as a short notice at
+  the bottom of the window, not at the far end of the status bar where they were easy
+  to miss.
+- "View your profile on the website" opens your profile, not the site's sign-in.
+- Settings → Sync → Now shows that it's syncing.
+- "Open with ReiCod" in Explorer follows ReiCod's language, Ukrainian included, not the
+  one the installer ran in.
+
 ## [0.4.0] «Wayfinder» — 2026-12-17
 
 ### Added

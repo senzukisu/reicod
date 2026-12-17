@@ -88,6 +88,8 @@ pub fn sync_settings(cx: &mut App) {
     let sync = cx.global_mut::<Sync>();
     sync.settings_running = true;
     sync.settings_checked = Some(Instant::now());
+    sync.settings_status = Some(t("Синхронизируем…", "Syncing…").into());
+    cx.refresh_windows();
     let job =
         cx.background_spawn(async move { settings_job(&token, &path, &dir.join("settings.json")) });
     cx.spawn(async move |cx| {

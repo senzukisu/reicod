@@ -39,6 +39,16 @@ impl Lang {
     }
 }
 
+impl Lang {
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::Ru => "ru",
+            Lang::En => "en",
+            Lang::Uk => "uk",
+        }
+    }
+}
+
 pub fn set(lang: Lang) {
     LANG.store(lang as u8, Ordering::Relaxed);
 }

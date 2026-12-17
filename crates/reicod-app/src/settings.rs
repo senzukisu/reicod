@@ -114,11 +114,28 @@ pub fn ensure_file(path: &Path) -> std::io::Result<String> {
     }
 }
 
+/// "Open with ReiCod" in Explorer speaks the interface language, not the one the
+/// installer ran in. Checked once at startup and again when the language changes.
+fn relabel_explorer_menu(lang: crate::i18n::Lang, cx: &mut App) {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    static LABELED: AtomicU8 = AtomicU8::new(u8::MAX);
+    if !cfg!(windows) || LABELED.swap(lang as u8, Ordering::Relaxed) == lang as u8 {
+        return;
+    }
+    let label = reicod_explorer::label(lang.code());
+    gpui::AppContext::background_spawn(cx, async move {
+        if let Err(err) = reicod_explorer::relabel(label) {
+            log::warn!("explorer menu: {err}");
+        }
+    })
+    .detach();
+}
+
 fn apply(cx: &mut App) {
     let settings = get(cx).clone();
-    crate::i18n::set(crate::i18n::Lang::from_setting(
-        settings.ui.language.as_deref(),
-    ));
+    let lang = crate::i18n::Lang::from_setting(settings.ui.language.as_deref());
+    crate::i18n::set(lang);
+    relabel_explorer_menu(lang, cx);
 
     let mut theme = match settings.theme {
         ThemeMode::Dark => Theme::dark(),

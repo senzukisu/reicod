@@ -132,18 +132,36 @@ fn reg(args: &[&str]) -> io::Result<()> {
     }
 }
 
-/// "Открыть с помощью ReiCod" or "Open with ReiCod".
-pub fn label(russian: bool) -> &'static str {
-    if russian {
-        "Открыть с помощью ReiCod"
-    } else {
-        "Open with ReiCod"
+/// The menu item's text in the interface language: "ru", "uk", anything else is English.
+pub fn label(lang: &str) -> &'static str {
+    match lang {
+        "ru" => "Открыть с помощью ReiCod",
+        "uk" => "Відкрити за допомогою ReiCod",
+        _ => "Open with ReiCod",
     }
+}
+
+/// Renames the menu items that are there, so they follow the interface language.
+pub fn relabel(label: &str) -> io::Result<()> {
+    for (key, _) in all_keys() {
+        let key = format!(r"{CLASSES}\{key}");
+        if exists(&key) {
+            reg(&["add", &key, "/ve", "/d", label, "/f"])?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn labels_follow_the_language() {
+        assert_eq!(label("ru"), "Открыть с помощью ReiCod");
+        assert_eq!(label("uk"), "Відкрити за допомогою ReiCod");
+        assert_eq!(label("en"), "Open with ReiCod");
+    }
 
     #[test]
     fn builds_the_keys() {
@@ -208,7 +226,7 @@ mod tests {
         assert_eq!(current(), Targets::default());
         // put back whatever was there
         if before != Targets::default() {
-            set(&exe, label(true), before).unwrap();
+            set(&exe, label("ru"), before).unwrap();
         }
     }
 }
