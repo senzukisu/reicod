@@ -308,7 +308,8 @@ fn push(text: &str, style: Style, out: &mut Inline) {
             if let Some(end) = after.find("]]") {
                 let inner = &after[..end];
                 let (target, label) = inner.split_once('|').unwrap_or((inner, inner));
-                let target = target.split('#').next().unwrap_or(target).trim();
+                // the #part stays: a code link needs its symbol
+                let target = target.trim();
                 let start = out.text.len();
                 emit(label.trim(), style, out);
                 out.links
@@ -476,7 +477,7 @@ mod tests {
             .iter()
             .map(|(r, t)| (&i.text[r.clone()], t.clone()))
             .collect();
-        assert_eq!(links[0], ("label", Target::Note("Note".into())));
+        assert_eq!(links[0], ("label", Target::Note("Note#H".into())));
         assert_eq!(links[1], ("site", Target::Url("https://x.dev".into())));
         assert_eq!(links[2], ("#tag", Target::Tag("tag".into())));
         assert_eq!(links.len(), 3);

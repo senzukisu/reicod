@@ -7,6 +7,12 @@ is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, li
 ## [Unreleased]
 
 ### Added
+- **Links from notes into code.** `[[src/parser.rs]]` opens the file, `[[src/parser.rs#parse]]`
+  the function or type (`Parser::run` works too), `[[src/parser.rs:120]]` a line. A
+  symbol is found by its name, so the link survives the code moving around; a short
+  path like `[[parser.rs]]` is enough. `[[` suggests project files once you type two
+  letters, and after `#` the names defined in that file. Missing files are muted in
+  the preview.
 - **Minimap.** The whole file in tiny colored text on the right, with the part on screen
   marked. Click or drag it to move around (`[editor] minimap`).
 - **Scrollbars** in the editor, both ways. The vertical one also shows where the git

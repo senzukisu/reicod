@@ -85,6 +85,18 @@ pub struct NoteNames(pub std::sync::Arc<Vec<String>>);
 
 impl gpui::Global for NoteNames {}
 
+/// Every file of the open folder, for code links in notes: `[[src/main.rs#run]]`.
+pub struct ProjectFiles {
+    pub root: PathBuf,
+    /// Relative, with `/`.
+    pub files: std::sync::Arc<Vec<String>>,
+}
+
+impl gpui::Global for ProjectFiles {}
+
+/// Code files bigger than this aren't read for `#symbol` suggestions.
+const MAX_SYMBOL_FILE: u64 = 1024 * 1024;
+
 /// `[[` suggestions under the cursor.
 struct Completion {
     /// Where the typed name starts (just after `[[`), as a char index.
@@ -381,7 +393,37 @@ impl EditorView {
             .links
             .into_iter()
             .find(|l| l.range.start <= byte && byte <= l.range.end)
-            .map(|l| l.target)
+            .map(|l| match l.heading {
+                Some(heading) => format!("{}#{heading}", l.target),
+                None => l.target,
+            })
+    }
+
+    /// Names defined in the file a code link points to, for `#` suggestions.
+    fn symbols_of(&self, file: &str, cx: &App) -> Vec<String> {
+        let Some(project) = cx.try_global::<ProjectFiles>() else {
+            return Vec::new();
+        };
+        let note_dir = self
+            .path()
+            .and_then(|p| p.parent().map(PathBuf::from))
+            .unwrap_or_else(|| project.root.clone());
+        let Some(path) =
+            reicod_notes::code::resolve(file, &project.root, &note_dir, &project.files)
+        else {
+            return Vec::new();
+        };
+        if std::fs::metadata(&path).map_or(true, |m| m.len() > MAX_SYMBOL_FILE) {
+            return Vec::new();
+        }
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let mut names: Vec<String> = reicod_notes::code::symbols(&text)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        let mut seen = std::collections::HashSet::new();
+        names.retain(|n| seen.insert(n.clone()));
+        names
     }
 
     /// Opens, updates or closes the `[[` suggestions after an edit.
@@ -390,31 +432,57 @@ impl EditorView {
         if !self.is_note() {
             return;
         }
-        let Some(names) = cx.try_global::<NoteNames>() else {
-            return;
-        };
         let buffer = self.state.buffer();
         let cursor = self.state.cursor();
         let line_start = buffer.line_to_char(buffer.char_to_line(cursor));
         let before = buffer.slice_to_string(line_start..cursor);
+        // `[[file.rs#` : the names defined in that file
+        if let Some((offset, file, query)) = reicod_notes::complete::symbol_query(&before) {
+            let names = self.symbols_of(file, cx);
+            let items: Vec<String> =
+                reicod_notes::complete::rank(query, names.iter().map(String::as_str), 8)
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect();
+            if !items.is_empty() {
+                self.completion = Some(Completion {
+                    start: line_start + before[..offset].chars().count(),
+                    items,
+                    selected: 0,
+                });
+            }
+            return;
+        }
         let Some((offset, query)) = reicod_notes::complete::link_query(&before) else {
             return;
         };
         let own = self
             .path()
             .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()));
-        let items: Vec<String> = reicod_notes::complete::rank(
-            query,
-            names
-                .0
-                .iter()
-                .map(String::as_str)
-                .filter(|n| Some(*n) != own.as_deref()),
-            8,
-        )
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+        let notes = cx
+            .try_global::<NoteNames>()
+            .map(|n| n.0.clone())
+            .unwrap_or_default();
+        // code files too, once the query is long enough to mean something
+        let files = cx
+            .try_global::<ProjectFiles>()
+            .filter(|_| query.chars().count() >= 2)
+            .map(|p| p.files.clone())
+            .unwrap_or_default();
+        let candidates = notes
+            .iter()
+            .map(String::as_str)
+            .filter(|n| Some(*n) != own.as_deref())
+            .chain(
+                files
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|f| !reicod_notes::is_note(std::path::Path::new(f))),
+            );
+        let items: Vec<String> = reicod_notes::complete::rank(query, candidates, 8)
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
         if items.is_empty() {
             return;
         }

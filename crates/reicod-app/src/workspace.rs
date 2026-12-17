@@ -203,6 +203,8 @@ pub struct Workspace {
     vault: Option<Vault>,
     notes_open: bool,
     _vault_scan: Option<Task<()>>,
+    /// The open folder and its files, for code links in notes.
+    project: Option<(PathBuf, std::sync::Arc<Vec<String>>)>,
     preview: Entity<crate::markdown_preview::MarkdownPreview>,
     preview_open: bool,
     tree_open: bool,
@@ -296,6 +298,7 @@ impl Workspace {
             vault: None,
             notes_open: true,
             _vault_scan: None,
+            project: None,
             preview,
             preview_open: false,
             tree_open: true,
@@ -511,12 +514,18 @@ impl Workspace {
     /// Reads every note of the folder in the background.
     fn scan_vault(&mut self, root: PathBuf, cx: &mut Context<Self>) {
         self.vault = None;
-        let scan = cx.background_spawn(async move { Vault::scan(root) });
+        let scan = cx.background_spawn(async move {
+            let files = reicod_workspace::file_tree::project_files(&root, MAX_PROJECT_FILES);
+            (Vault::scan(root.clone()), root, files)
+        });
         self._vault_scan = Some(cx.spawn(async move |this, cx| {
-            let vault = scan.await;
+            let (vault, root, files) = scan.await;
             let _ = this.update(cx, |this, cx| {
                 this.vault = Some(vault);
                 this.publish_note_names(cx);
+                let files = std::sync::Arc::new(files);
+                this.project = Some((root.clone(), files.clone()));
+                cx.set_global(crate::editor_view::ProjectFiles { root, files });
                 cx.notify();
             });
         }));
@@ -555,6 +564,12 @@ impl Workspace {
         let Some(from) = self.active_editor(cx).and_then(|e| e.read(cx).path()) else {
             return;
         };
+        if let Some(link) = reicod_notes::code::code_link(target) {
+            self.open_code_link(link, &from, window, cx);
+            return;
+        }
+        // `[[Note#Heading]]` opens the note
+        let target = target.split('#').next().unwrap_or(target).trim();
         let resolved = self.vault.as_ref().and_then(|v| v.resolve(target, &from));
         let path = match resolved {
             Some(path) => path,
@@ -593,8 +608,64 @@ impl Workspace {
         self.open_file(path, window, cx);
     }
 
-    /// Whether `[[name]]` from `from` points at a note that exists.
+    /// The file a code link from the note `from` points to.
+    fn resolve_code(&self, path: &str, from: &Path) -> Option<PathBuf> {
+        let note_dir = from.parent().unwrap_or(Path::new("."));
+        match &self.project {
+            Some((root, files)) => reicod_notes::code::resolve(path, root, note_dir, files),
+            None => reicod_notes::code::resolve(path, note_dir, note_dir, &[]),
+        }
+    }
+
+    /// `[[src/main.rs#run]]`: opens the file on the symbol or the line.
+    fn open_code_link(
+        &mut self,
+        link: reicod_notes::code::CodeLink,
+        from: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use reicod_notes::code::Anchor;
+        let Some(path) = self.resolve_code(&link.path, from) else {
+            self.message =
+                Some(crate::tr!("Нет такого файла: {}", "No such file: {}", link.path).into());
+            cx.notify();
+            return;
+        };
+        let line = match &link.anchor {
+            Anchor::File => None,
+            Anchor::Line(line) => Some(*line),
+            Anchor::Symbol(symbol) => {
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                let line = reicod_notes::code::find_symbol(&text, symbol);
+                if line.is_none() {
+                    self.message = Some(
+                        crate::tr!("«{}» не найдено в файле", "“{}” isn't in the file", symbol)
+                            .into(),
+                    );
+                }
+                line
+            }
+        };
+        match line {
+            Some(line) => self.open_file_at(path, line, window, cx),
+            None => self.open_file(path, window, cx),
+        }
+        cx.notify();
+    }
+
+    /// Whether `[[name]]` from `from` points at a note (or a code file) that exists.
     pub fn resolve_note(&self, name: &str, from: &Path) -> bool {
+        if let Some(link) = reicod_notes::code::code_link(name) {
+            let note_dir = from.parent().unwrap_or(Path::new("."));
+            return match &self.project {
+                Some((root, files)) => {
+                    reicod_notes::code::resolve(&link.path, root, note_dir, files).is_some()
+                }
+                None => reicod_notes::code::resolve(&link.path, note_dir, note_dir, &[]).is_some(),
+            };
+        }
+        let name = name.split('#').next().unwrap_or(name).trim();
         match &self.vault {
             Some(vault) => vault.resolve(name, from).is_some(),
             // not indexed yet: don't paint everything as missing

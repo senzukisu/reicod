@@ -13,6 +13,19 @@ pub fn link_query(before_cursor: &str) -> Option<(usize, &str)> {
     Some((open + 2, query))
 }
 
+/// Inside `[[file.rs#sym`: the byte offset where the symbol starts, the file
+/// part and the symbol typed so far. Only for code links.
+pub fn symbol_query(before_cursor: &str) -> Option<(usize, &str, &str)> {
+    let open = before_cursor.rfind("[[")?;
+    let inner = &before_cursor[open + 2..];
+    if inner.contains("]]") || inner.contains(['|', '[', ']']) {
+        return None;
+    }
+    let (file, symbol) = inner.split_once('#')?;
+    crate::code::code_link(file)?;
+    Some((before_cursor.len() - symbol.len(), file, symbol))
+}
+
 /// Best matches first, at most `limit`: names that start with the query, then
 /// a word inside that starts with it, then ones that merely contain it, then
 /// ones with the letters in order. Case doesn't matter; ties go to the shorter.
@@ -60,6 +73,17 @@ fn in_order(query: &str, name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn symbol_queries() {
+        assert_eq!(
+            symbol_query("see [[src/a.rs#ru"),
+            Some((15, "src/a.rs", "ru"))
+        );
+        assert_eq!(symbol_query("see [[src/a.rs#"), Some((15, "src/a.rs", "")));
+        assert_eq!(symbol_query("see [[Note#He"), None);
+        assert_eq!(symbol_query("[[a.rs#x]] done"), None);
+    }
 
     #[test]
     fn finds_the_open_link() {
