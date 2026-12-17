@@ -21,6 +21,9 @@ is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, li
   they open in their own window. Help → What's new and Settings → About open it too.
 
 ### Changed
+- Smoother motion: the mouse wheel and jumps (links, the minimap, Go to line) glide
+  instead of snapping, the terminal and debugger panels grow open, side panels slide
+  in, and popups settle more softly.
 - Settings → About is shorter: no roadmap and no fact cards. The roadmap lives in the README.
 
 ## [0.3.1] «Marginalia» — 2026-12-16

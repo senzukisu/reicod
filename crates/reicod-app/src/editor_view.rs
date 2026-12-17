@@ -149,7 +149,13 @@ pub struct EditorView {
     drag: Option<ScrollDrag>,
     /// Length in chars of the longest line, and the buffer version it's for.
     widest: (Option<u64>, usize),
+    /// Where a smooth scroll is heading, and when the last frame of it was drawn.
+    scroll_target: Option<Pixels>,
+    last_frame: Instant,
 }
+
+/// How quickly a smooth scroll catches up: the gap halves about every this long.
+const SMOOTH_SCROLL_HALF_LIFE: f32 = 0.035;
 
 /// What the mouse drags when it grabs a scrollbar or the minimap.
 #[derive(Clone, Copy)]
@@ -281,6 +287,8 @@ impl EditorView {
             _blame: None,
             drag: None,
             widest: (None, 0),
+            scroll_target: None,
+            last_frame: Instant::now(),
         }
         .with_git_base(cx)
     }
@@ -574,6 +582,29 @@ impl EditorView {
         let line = line.min(buffer.len_lines().saturating_sub(1));
         let pos = buffer.line_to_char(line);
         self.update_state(window, cx, |s| s.select_range(pos..pos));
+        // off screen: glide there and put the line a third of the way down
+        if let Some(layout) = &self.layout {
+            let top = layout.line_height * line as f32;
+            let visible = layout.text_bounds.size.height;
+            let scroll = self.scroll_target.unwrap_or(self.scroll.y);
+            self.autoscroll = false;
+            if top < scroll || top + layout.line_height > scroll + visible {
+                self.smooth_scroll_to(top - visible / 3.);
+            }
+        }
+    }
+
+    /// Starts gliding to `y`; frames move toward it until it's reached.
+    fn smooth_scroll_to(&mut self, y: Pixels) {
+        let max = self
+            .layout
+            .as_ref()
+            .map(|l| l.rails.max_scroll.y)
+            .unwrap_or_default();
+        if self.scroll_target.is_none() {
+            self.last_frame = Instant::now();
+        }
+        self.scroll_target = Some(y.clamp(px(0.), max));
     }
 
     /// Autosave applies only to files on disk with unsaved changes.
@@ -993,18 +1024,22 @@ impl EditorView {
                     rail.thumb.size.width,
                 )
             };
-            // beside the thumb: center it on the mouse first
-            if mouse < thumb_start || mouse > thumb_start + thumb_len {
-                self.scroll_to(
-                    vertical,
-                    (mouse - track_start - thumb_len / 2.) * rail.ratio,
-                );
-            }
-            let start_scroll = if vertical {
+            // beside the thumb: glide there first; a drag takes over from where it lands
+            let mut start_scroll = if vertical {
                 self.scroll.y
             } else {
                 self.scroll.x
             };
+            if mouse < thumb_start || mouse > thumb_start + thumb_len {
+                let target = (mouse - track_start - thumb_len / 2.) * rail.ratio;
+                if vertical {
+                    self.smooth_scroll_to(target);
+                    start_scroll = self.scroll_target.unwrap_or(target);
+                } else {
+                    self.scroll_to(false, target);
+                    start_scroll = self.scroll.x;
+                }
+            }
             return Some(ScrollDrag {
                 vertical,
                 start_mouse: mouse,
@@ -1016,13 +1051,13 @@ impl EditorView {
         if !map.bounds.contains(&pos) {
             return None;
         }
-        // center the clicked line
+        // glide to the clicked line, centered
         let line = (pos.y - map.bounds.top() + map.offset) / map.line_height;
-        self.scroll_to(true, line_height * line - visible / 2.);
+        self.smooth_scroll_to(line_height * line - visible / 2.);
         Some(ScrollDrag {
             vertical: true,
             start_mouse: pos.y,
-            start_scroll: self.scroll.y,
+            start_scroll: self.scroll_target.unwrap_or(self.scroll.y),
             ratio: map.ratio,
         })
     }
@@ -1035,6 +1070,7 @@ impl EditorView {
             .unwrap_or_default();
         if vertical {
             self.scroll.y = value.clamp(px(0.), max.y);
+            self.scroll_target = None;
         } else {
             self.scroll.x = value.clamp(px(0.), max.x);
         }
@@ -1059,6 +1095,7 @@ impl EditorView {
             .as_ref()
             .map(|l| l.line_height)
             .unwrap_or(px(20.));
+        let wheel = matches!(event.delta, gpui::ScrollDelta::Lines(_));
         let mut delta = event.delta.pixel_delta(line_height);
         // shift+wheel scrolls horizontally; Windows doesn't do it for us
         if event.modifiers.shift && delta.x == px(0.) {
@@ -1075,7 +1112,17 @@ impl EditorView {
                 .unwrap_or_default();
             (line_height * lines as f32 - visible).max(px(0.))
         };
-        self.scroll.y = (self.scroll.y - delta.y).clamp(px(0.), max_y);
+        if wheel && delta.y != px(0.) {
+            // a mouse wheel moves in steps of lines: glide between them
+            let from = self.scroll_target.unwrap_or(self.scroll.y);
+            if self.scroll_target.is_none() {
+                self.last_frame = Instant::now();
+            }
+            self.scroll_target = Some((from - delta.y).clamp(px(0.), max_y));
+        } else {
+            self.scroll.y = (self.scroll.y - delta.y).clamp(px(0.), max_y);
+            self.scroll_target = None;
+        }
         let max_x = self
             .layout
             .as_ref()
@@ -1505,6 +1552,8 @@ struct PrepaintState {
     blame: Option<(ShapedLine, Point<Pixels>)>,
     cursor: Option<PaintQuad>,
     rails: Rails,
+    /// Still gliding toward this after this frame.
+    scroll_target: Option<Pixels>,
     /// Minimap lines and its viewport.
     minimap: Vec<(ShapedLine, Point<Pixels>)>,
     minimap_view: Option<PaintQuad>,
@@ -1598,6 +1647,18 @@ impl Element for EditorElement {
         let (cursor_line, cursor_col) = state.cursor_point();
         let mut scroll = editor.scroll;
         let total_lines = buffer.len_lines();
+
+        // a glide in progress: close part of the gap, by how long the frame took
+        let mut scroll_target = editor.scroll_target.filter(|_| !editor.autoscroll);
+        if let Some(target) = scroll_target {
+            let dt = editor.last_frame.elapsed().as_secs_f32().min(0.1);
+            let keep = 0.5f32.powf(dt / SMOOTH_SCROLL_HALF_LIFE);
+            scroll.y = target + (scroll.y - target) * keep;
+            if (scroll.y - target).abs() < px(0.5) {
+                scroll.y = target;
+                scroll_target = None;
+            }
+        }
 
         if editor.autoscroll {
             let cursor_top = line_height * cursor_line as f32;
@@ -1988,6 +2049,7 @@ impl Element for EditorElement {
             active_line,
             cursor,
             rails,
+            scroll_target,
             minimap,
             minimap_view,
             scrollbars,
@@ -2117,11 +2179,18 @@ impl Element for EditorElement {
             lines: std::mem::take(&mut prepaint.lines),
             rails: prepaint.rails,
         };
+        let gliding = prepaint.scroll_target.is_some();
+        let scroll_target = prepaint.scroll_target;
         self.editor.update(cx, |editor, _| {
             editor.scroll = scroll;
             editor.autoscroll = false;
             editor.layout = Some(snapshot);
+            editor.scroll_target = scroll_target;
+            editor.last_frame = Instant::now();
         });
+        if gliding {
+            window.request_animation_frame();
+        }
     }
 }
 

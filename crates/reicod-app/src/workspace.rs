@@ -1614,22 +1614,28 @@ impl Render for Workspace {
                                     .children(self.render_notes_panel(cx)),
                             )
                             .when(self.debug_open, |el| {
-                                el.child(
+                                el.child(crate::anim::grow(
                                     div()
                                         .h(px(crate::debugger::DEFAULT_HEIGHT))
                                         .flex_none()
+                                        .overflow_hidden()
                                         .border_t_1()
                                         .border_color(theme.border)
                                         .child(self.debug_panel.clone()),
-                                )
+                                    "debug-panel-open",
+                                    crate::debugger::DEFAULT_HEIGHT,
+                                ))
                             })
                             .when(self.terminal_open, |el| {
-                                el.child(
+                                el.child(crate::anim::grow(
                                     div()
                                         .h(px(terminal_panel::DEFAULT_HEIGHT))
                                         .flex_none()
+                                        .overflow_hidden()
                                         .child(self.terminal_panel.clone()),
-                                )
+                                    "terminal-panel-open",
+                                    terminal_panel::DEFAULT_HEIGHT,
+                                ))
                             }),
                     ),
             )
@@ -1680,14 +1686,17 @@ impl Workspace {
         self.preview
             .update(cx, |preview, cx| preview.set_editor(&editor, cx));
         Some(
-            div()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .border_l_1()
-                .border_color(theme(cx).border)
-                .child(self.preview.clone())
-                .into_any_element(),
+            crate::anim::slide_in(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .border_l_1()
+                    .border_color(theme(cx).border)
+                    .child(self.preview.clone()),
+                "preview-open",
+            )
+            .into_any_element(),
         )
     }
 
@@ -1701,7 +1710,16 @@ impl Workspace {
         if !reicod_notes::is_note(&path) {
             return None;
         }
-        Some(crate::notes_panel::render(vault, &path, cx))
+        Some(
+            crate::anim::slide_in(
+                div()
+                    .flex()
+                    .h_full()
+                    .child(crate::notes_panel::render(vault, &path, cx)),
+                "notes-panel-open",
+            )
+            .into_any_element(),
+        )
     }
 }
 
