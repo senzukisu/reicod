@@ -99,6 +99,7 @@ fn menus() -> Vec<Menu> {
                 ),
                 Item(t("Дерево файлов", "File tree"), Box::new(ws::FocusFileTree)),
                 Item(t("Терминал", "Terminal"), Box::new(ws::ToggleTerminal)),
+                Item(t("Git-панель", "Git panel"), Box::new(ws::ToggleGitPanel)),
                 Item(
                     t("Новый терминал", "New terminal"),
                     Box::new(ws::NewTerminal),

@@ -29,6 +29,7 @@ actions!(
         ToggleTheme,
         FocusFileTree,
         ToggleFileTree,
+        ToggleGitPanel,
         FocusEditor,
         RefreshFileTree,
         ToggleCommandPalette,
@@ -134,6 +135,7 @@ pub fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
             Box::new(ToggleNotesPanel),
         ),
         (t("Терминал", "Terminal"), Box::new(ToggleTerminal)),
+        (t("Git-панель", "Git panel"), Box::new(ToggleGitPanel)),
         (
             t("Начать отладку / продолжить", "Start debugging / continue"),
             Box::new(StartDebugging),
@@ -219,6 +221,9 @@ pub struct Workspace {
     preview: Entity<crate::markdown_preview::MarkdownPreview>,
     preview_open: bool,
     tree_open: bool,
+    git_panel: Entity<crate::git_panel::GitPanel>,
+    /// The git panel takes the file tree's place.
+    git_open: bool,
     debug_panel: Entity<crate::debugger::DebugPanel>,
     debug_open: bool,
 }
@@ -227,6 +232,7 @@ impl Workspace {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let title_bar = cx.new(TitleBar::new);
         let file_tree = cx.new(FileTreePanel::new);
+        let git_panel = cx.new(crate::git_panel::GitPanel::new);
         let me = cx.weak_entity();
         let preview = cx.new(|_| crate::markdown_preview::MarkdownPreview::new(me));
 
@@ -238,10 +244,28 @@ impl Workspace {
                     FileTreeEvent::OpenFile(path) => this.open_file(path.clone(), window, cx),
                 },
             ),
+            cx.subscribe_in(&git_panel, window, |this, _, event, window, cx| {
+                use crate::git_panel::GitPanelEvent;
+                match event {
+                    GitPanelEvent::OpenFile(path) => this.open_file(path.clone(), window, cx),
+                    GitPanelEvent::Changed => {
+                        this.reload_from_disk(window, cx);
+                        for pane in this.panes.panes() {
+                            for item in pane.read(cx).items().to_vec() {
+                                item.update(cx, |editor, cx| editor.load_git_base(cx));
+                            }
+                        }
+                        this.update_title_bar(cx);
+                    }
+                }
+            }),
             // the branch may change outside of ReiCod, re-read it when the window gets focus
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.update_title_bar(cx);
+                    if this.git_open {
+                        this.git_panel.update(cx, |panel, cx| panel.refresh(cx));
+                    }
                     crate::settings::reload(cx);
                     // a commit made elsewhere moves what the git gutter compares with
                     for pane in this.panes.panes() {
@@ -314,6 +338,8 @@ impl Workspace {
             preview,
             preview_open: false,
             tree_open: true,
+            git_panel,
+            git_open: false,
             debug_panel,
             debug_open: false,
         };
@@ -366,6 +392,9 @@ impl Workspace {
                 self.message = Some(match event {
                     EditorEvent::FollowLink(_) => return,
                     EditorEvent::Saved(path) => {
+                        if self.git_open {
+                            self.git_panel.update(cx, |panel, cx| panel.refresh(cx));
+                        }
                         if crate::settings::is_settings_file(path, cx) {
                             crate::settings::reload(cx);
                         }
@@ -482,6 +511,9 @@ impl Workspace {
                 self.message = None;
                 self.file_tree.focus_handle(cx).focus(window, cx);
                 self.scan_vault(root.to_path_buf(), cx);
+                let root = root.to_path_buf();
+                self.git_panel
+                    .update(cx, |panel, cx| panel.set_root(root, cx));
             }
             Err(err) => {
                 self.message = {
@@ -778,6 +810,26 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Ctrl+Shift+G: the git panel in the sidebar, the commit message focused.
+    fn toggle_git_panel(
+        &mut self,
+        _: &ToggleGitPanel,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.git_open = !self.git_open;
+        let open = self.git_open;
+        self.git_panel
+            .update(cx, |panel, cx| panel.set_visible(open, cx));
+        if open {
+            self.git_panel
+                .update(cx, |panel, cx| panel.focus_message(window, cx));
+        } else if let Some(editor) = self.active_editor(cx) {
+            editor.read(cx).focus_handle(cx).focus(window, cx);
+        }
+        cx.notify();
+    }
+
     fn toggle_preview(&mut self, _: &TogglePreview, _: &mut Window, cx: &mut Context<Self>) {
         self.preview_open = !self.preview_open;
         cx.notify();
@@ -1066,7 +1118,14 @@ impl Workspace {
                 "icons/panel-left.svg",
                 t("Дерево файлов", "File tree"),
                 Box::new(ToggleFileTree),
-                self.tree_open,
+                self.tree_open && !self.git_open,
+            ))
+            .child(button(
+                "sb-git",
+                "icons/git.svg",
+                t("Git-панель", "Git panel"),
+                Box::new(ToggleGitPanel),
+                self.git_open,
             ))
             .child(button(
                 "sb-search",
@@ -1677,6 +1736,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::search_project))
             .on_action(cx.listener(Self::toggle_preview))
             .on_action(cx.listener(Self::toggle_file_tree))
+            .on_action(cx.listener(Self::toggle_git_panel))
             .on_action(cx.listener(Self::start_debugging))
             .on_action(cx.listener(Self::stop_debugging))
             .on_action(cx.listener(Self::pause_debugging))
@@ -1701,7 +1761,19 @@ impl Render for Workspace {
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .when(self.tree_open, |el| {
+                    .when(self.git_open, |el| {
+                        el.child(crate::anim::appear(
+                            div()
+                                .w(px(300.))
+                                .flex_none()
+                                .h_full()
+                                .border_r_1()
+                                .border_color(theme.border)
+                                .child(self.git_panel.clone()),
+                            "git-panel-open",
+                        ))
+                    })
+                    .when(self.tree_open && !self.git_open, |el| {
                         el.child(
                             div()
                                 .w(px(260.))

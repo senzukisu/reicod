@@ -359,7 +359,7 @@ fn dunce_eq(a: &std::path::Path, b: &std::path::Path) -> bool {
 }
 
 /// "3 дня назад" / "3 days ago".
-fn ago(seconds: i64) -> String {
+pub(crate) fn ago(seconds: i64) -> String {
     let s = seconds.max(0);
     let (n, ru, uk, en) = match s {
         0..60 => return t("только что", "just now").into(),

@@ -10,6 +10,7 @@ mod editor_view;
 mod file_tree_panel;
 mod find_bar;
 mod fonts;
+mod git_panel;
 mod git_picker;
 mod i18n;
 mod i18n_uk;

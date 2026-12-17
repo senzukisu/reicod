@@ -173,6 +173,16 @@ fn bind_keys(preset: Preset, cx: &mut App) {
             Some(WORKSPACE),
         ),
         ("ctrl-`", Box::new(ws::ToggleTerminal), Some(WORKSPACE)),
+        (
+            "secondary-shift-g",
+            Box::new(ws::ToggleGitPanel),
+            Some(WORKSPACE),
+        ),
+        (
+            "enter",
+            Box::new(crate::git_panel::CommitStaged),
+            Some(crate::git_panel::KEY_CONTEXT),
+        ),
         ("ctrl-alt-n", Box::new(ws::NewNote), Some(WORKSPACE)),
         ("f5", Box::new(ws::StartDebugging), Some(WORKSPACE)),
         ("shift-f5", Box::new(ws::StopDebugging), Some(WORKSPACE)),

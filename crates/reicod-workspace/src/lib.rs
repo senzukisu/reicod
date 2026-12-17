@@ -4,6 +4,7 @@ pub mod file_tree;
 pub mod fuzzy;
 pub mod git;
 pub mod git_cli;
+pub mod git_status;
 pub mod pane_group;
 pub mod project_search;
 

@@ -49,9 +49,21 @@ impl From<io::Error> for GitError {
     }
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<String, GitError> {
+pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String, GitError> {
+    run(command(root, args), None)
+}
+
+/// Like `git`, with `input` written to its stdin.
+pub(crate) fn git_with_input(root: &Path, args: &[&str], input: &str) -> Result<String, GitError> {
+    run(command(root, args), Some(input))
+}
+
+fn command(root: &Path, args: &[&str]) -> Command {
     let mut command = Command::new("git");
     command.arg("-C").arg(root).args(args);
+    // a password prompt would wait forever with no terminal to type in;
+    // credential helpers with their own window still work
+    command.env("GIT_TERMINAL_PROMPT", "0");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -59,14 +71,34 @@ fn git(root: &Path, args: &[&str]) -> Result<String, GitError> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let output = command.output()?;
+    command
+}
+
+fn run(mut command: Command, input: Option<&str>) -> Result<String, GitError> {
+    use std::io::Write;
+    use std::process::Stdio;
+    command
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn()?;
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        stdin.write_all(input.as_bytes())?;
+    }
+    let output = child.wait_with_output()?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
         let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
         let message = stderr
             .lines()
-            .find(|l| !l.trim().is_empty())
+            .chain(stdout.lines())
+            .find(|l| !l.trim().is_empty() && !l.starts_with("hint:"))
             .unwrap_or("git failed")
             .trim()
             .trim_start_matches("fatal: ")

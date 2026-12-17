@@ -76,8 +76,10 @@ tabs and full-screen programs like `vim` and `htop` work.
 <tr>
 <td valign="top">
 
-### 🌿 Git in the title bar
-Switch or create branches, pop stashes and jump between worktrees. Sign in with
+### 🌿 Git panel and the title bar
+`Ctrl+Shift+G` opens the changes: stage files, commit, amend, pull and push, settle
+conflicts and look through the history. The title bar switches or creates branches,
+pops stashes and jumps between worktrees. Sign in with
 GitHub and your avatar shows up top.
 
 </td>

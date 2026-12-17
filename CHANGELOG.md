@@ -7,6 +7,13 @@ is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, li
 ## [Unreleased]
 
 ### Added
+- **Git panel** (`Ctrl+Shift+G`, or the branch icon in the status bar), in place of the
+  file tree. Changed files split into staged and not; stage or unstage one or all,
+  discard with a second click to confirm. Commit from the message box with `Enter`;
+  with nothing staged it commits everything. Amend the last commit, pull, push or
+  publish a new branch, and see how far ahead or behind it is. Conflicts get their own
+  list: keep ours, take theirs, mark resolved by hand, or abort the merge. The History
+  tab lists commits with their branches and tags; click one for its files.
 - **Search the project** (`Ctrl+Shift+F`, or the magnifier in the status bar): every
   file of the folder at once, notes first and then code, grouped by file. Match case,
   whole word and regex toggles; it searches as you type and Enter opens the line.
