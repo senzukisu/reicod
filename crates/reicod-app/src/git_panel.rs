@@ -786,9 +786,31 @@ impl GitPanel {
                     .gap_0p5()
                     .child(
                         div()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .text_sm()
+                            .child(commit.subject.clone()),
+                    )
+                    // branches and tags under the subject, so it keeps its width
+                    .child(
+                        div()
                             .flex()
                             .items_center()
                             .gap_1()
+                            .overflow_hidden()
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_xs()
+                                    .text_color(theme.text_muted)
+                                    .child(format!(
+                                        "{} · {} · {}",
+                                        commit.short_sha,
+                                        commit.author,
+                                        crate::git_picker::ago(now - commit.time)
+                                    )),
+                            )
                             .children(refs.into_iter().map(|r| {
                                 div()
                                     .flex_none()
@@ -796,27 +818,10 @@ impl GitPanel {
                                     .rounded_sm()
                                     .text_xs()
                                     .text_color(theme.text_accent)
-                                    .border_1()
-                                    .border_color(theme.text_accent.opacity(0.4))
+                                    .bg(theme.text_accent.opacity(0.1))
                                     .child(r)
-                            }))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis()
-                                    .text_sm()
-                                    .child(commit.subject.clone()),
-                            ),
+                            })),
                     )
-                    .child(div().text_xs().text_color(theme.text_muted).child(format!(
-                        "{} · {} · {}",
-                        commit.short_sha,
-                        commit.author,
-                        crate::git_picker::ago(now - commit.time)
-                    )))
                     .on_click(cx.listener(move |this, _, _, cx| this.expand(sha.clone(), cx)))
                     .into_any_element(),
             );
@@ -912,7 +917,18 @@ impl Render for GitPanel {
             ))
             .child(div().flex_1())
             .child(
-                small("git-fetch", "⟳", theme.text_muted, cx)
+                div()
+                    .id("git-fetch")
+                    .p_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(|el| el.bg(theme.element_hover))
+                    .child(
+                        gpui::svg()
+                            .path("icons/refresh.svg")
+                            .size(px(14.))
+                            .text_color(theme.text_muted),
+                    )
                     .tooltip(crate::tooltip::Tooltip::text(
                         t("Проверить удалённый репозиторий", "Fetch from the remote"),
                         None,
@@ -1031,7 +1047,18 @@ impl Render for GitPanel {
                                     } else {
                                         theme.text_muted
                                     })
-                                    .child(if amend_on { "☑" } else { "☐" })
+                                    .child(
+                                        div()
+                                            .size(px(12.))
+                                            .rounded_sm()
+                                            .border_1()
+                                            .border_color(if amend_on {
+                                                theme.text_accent
+                                            } else {
+                                                theme.text_muted
+                                            })
+                                            .when(amend_on, |el| el.bg(theme.text_accent)),
+                                    )
                                     .child(t("Изменить последний", "Amend last"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.toggle_amend(window, cx)

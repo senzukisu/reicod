@@ -685,11 +685,11 @@ impl TitleBar {
                         .gap_6()
                         .text_color(theme.text)
                         .hover(|el| el.bg(theme.element_hover))
-                        .child(label)
-                        .child(Shortcut {
+                        .child(div().flex_none().whitespace_nowrap().child(label))
+                        .child(div().flex_none().child(Shortcut {
                             action: action.boxed_clone(),
                             context: key_context.clone(),
-                        })
+                        }))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.close_menu(cx);
                             window.dispatch_action(action.boxed_clone(), cx);

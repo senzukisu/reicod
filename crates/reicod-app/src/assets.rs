@@ -17,9 +17,11 @@ macro_rules! icons {
 icons![
     "bug",
     "eye",
+    "git",
     "list",
     "panel-left",
     "panel-right",
+    "refresh",
     "search",
     "terminal"
 ];

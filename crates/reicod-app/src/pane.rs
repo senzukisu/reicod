@@ -358,17 +358,26 @@ impl Pane {
 
     fn render_empty(&self, cx: &App) -> impl IntoElement {
         let theme = theme(cx);
+        // one fixed-width column, so every row lines up whatever its label
         let hint = |keys: &'static str, what: &'static str| {
             div()
+                .w(px(380.))
+                .h(px(28.))
                 .flex()
+                .items_center()
                 .gap_4()
-                .child(
-                    div()
-                        .w(px(150.))
-                        .text_right()
-                        .text_color(theme.text_muted)
-                        .child(keys),
-                )
+                .child(div().w(px(170.)).flex().justify_end().gap_1().children(
+                    keys.split(' ').map(|k| {
+                        div()
+                            .px_1p5()
+                            .rounded_sm()
+                            .border_1()
+                            .border_color(theme.border)
+                            .text_xs()
+                            .text_color(theme.text_muted)
+                            .child(k)
+                    }),
+                ))
                 .child(div().text_color(theme.text).child(what))
         };
         div()
@@ -377,7 +386,7 @@ impl Pane {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap_2()
+            .gap_0p5()
             .bg(theme.editor_background)
             .child(
                 div()
@@ -389,6 +398,11 @@ impl Pane {
             .child(hint("Ctrl+P", t("Открыть файл", "Open file")))
             .child(hint("Ctrl+Shift+P", t("Все команды", "All commands")))
             .child(hint("Ctrl+O", t("Открыть папку", "Open folder")))
+            .child(hint(
+                "Ctrl+Shift+F",
+                t("Поиск по проекту", "Search the project"),
+            ))
+            .child(hint("Ctrl+Shift+G", t("Git-панель", "Git panel")))
             .child(hint("Ctrl+`", t("Терминал", "Terminal")))
             .child(hint("Ctrl+,", t("Настройки", "Settings")))
     }

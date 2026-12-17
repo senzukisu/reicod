@@ -63,7 +63,16 @@ pub fn notes(changelog: &str, current: &str, previous: Option<&str>) -> String {
         };
         // the link list at the end of the file isn't part of the last section
         let body = rest.split("\n[").next().unwrap_or(rest).trim_end();
-        let text = format!("## {version}{body}");
+        // "«Name» — 2026-12-16" on the heading line: the date goes below, dimmed
+        let (head, body) = body.split_once('\n').unwrap_or((body, ""));
+        let (name, date) = head.split_once(" — ").unwrap_or((head, ""));
+        let date = date.trim();
+        let date = if date.is_empty() {
+            String::new()
+        } else {
+            format!("\n\n> {date}")
+        };
+        let text = format!("## {version}{}{date}\n{body}", name.trim_end());
         first.get_or_insert_with(|| text.clone());
         let wanted = match previous {
             Some(previous) => {
@@ -198,7 +207,7 @@ pub fn render_notice(cx: &App) -> Option<gpui::AnyElement> {
     let theme = theme(cx);
     let notice = div()
         .id("whats-new-notice")
-        .w(px(300.))
+        .w(px(280.))
         .p_3()
         .rounded_lg()
         .bg(theme.panel_background)
@@ -214,15 +223,25 @@ pub fn render_notice(cx: &App) -> Option<gpui::AnyElement> {
         .child(
             div()
                 .flex_1()
+                .min_w_0()
                 .flex()
                 .flex_col()
-                .gap_1()
-                .child(div().text_sm().child(format!(
-                    "{} {VERSION} «{RELEASE_NAME}»",
-                    t("ReiCod обновлён до", "ReiCod is now")
-                )))
+                .gap_0p5()
                 .child(
                     div()
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .child(t("ReiCod обновлён", "ReiCod was updated")),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child(format!("{VERSION} «{RELEASE_NAME}»")),
+                )
+                .child(
+                    div()
+                        .pt_1()
                         .text_xs()
                         .text_color(theme.text_accent)
                         .child(t("Посмотреть, что нового →", "See what's new →")),
@@ -265,7 +284,7 @@ mod tests {
     #[test]
     fn this_version_only() {
         let text = notes(LOG, "0.4.0", None);
-        assert!(text.starts_with("## 0.4.0 «Wayfinder»"));
+        assert!(text.starts_with("## 0.4.0 «Wayfinder»\n\n> 2027-01-10\n"));
         assert!(text.contains("minimap"));
         assert!(!text.contains("avatar"));
     }

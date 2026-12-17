@@ -172,13 +172,30 @@ pub fn blocks(text: &str) -> Vec<Block> {
 
         // - item, 1. item, - [ ] task
         if let Some((depth, marker, rest)) = list_item(line) {
+            // indented lines right below carry on the same item
+            let start = i;
+            let mut parts = vec![rest.trim()];
+            i += 1;
+            while i < lines.len() {
+                let next = lines[i];
+                let body = next.trim();
+                if body.is_empty()
+                    || !next.starts_with([' ', '\t'])
+                    || list_item(next).is_some()
+                    || body.starts_with("```")
+                    || body.starts_with("~~~")
+                {
+                    break;
+                }
+                parts.push(body);
+                i += 1;
+            }
             out.push(Block::Item {
                 depth,
                 marker,
-                inline: inline(rest),
-                line: i,
+                inline: inline(&parts.join(" ")),
+                line: start,
             });
-            i += 1;
             continue;
         }
 
@@ -491,6 +508,19 @@ mod tests {
         assert_eq!(inline("2 * 3 and a ** b").text, "2 * 3 and a ** b");
         assert_eq!(inline("[[open").text, "[[open");
         assert_eq!(inline("Привет, **мир** #тег").text, "Привет, мир #тег");
+    }
+
+    #[test]
+    fn items_go_on_over_indented_lines() {
+        let b = blocks("- **Fixed** a long\n  line that wraps\n- next\n  - nested\nafter");
+        assert_eq!(b.len(), 4);
+        let Block::Item { inline, line, .. } = &b[0] else {
+            panic!("{b:?}")
+        };
+        assert_eq!(*line, 0);
+        assert!(format!("{inline:?}").contains("line that wraps"));
+        assert!(matches!(&b[2], Block::Item { depth: 1, .. }));
+        assert!(matches!(&b[3], Block::Paragraph { .. }));
     }
 
     #[test]

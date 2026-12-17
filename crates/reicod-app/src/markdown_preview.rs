@@ -186,6 +186,7 @@ impl MarkdownPreview {
                     .child(
                         div()
                             .flex_1()
+                            .min_w_0()
                             .when(done, |el| el.text_color(theme.text_muted))
                             .child(self.inline(ix, 0, inline, cx)),
                     )

@@ -727,11 +727,12 @@ impl SettingsWindow {
                 ))),
                 Row::new(t("Мои заметки", "My notes"), open_notes).description(SharedString::from(
                     format!(
-                        "{} {folder}",
+                        "{} {} {folder}",
                         t(
                             "Папка, которая синхронизируется с вашим приватным репозиторием reicod-notes: после сохранения и при возвращении в окно. Другая папка — [sync] notes_folder.",
                             "A folder synced with your private reicod-notes repository, after saving and when you come back to the window. Another folder: [sync] notes_folder.",
-                        )
+                        ),
+                        t("Сейчас:", "Now:")
                     ),
                 )),
                 Row::new(
