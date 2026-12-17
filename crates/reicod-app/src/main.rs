@@ -46,7 +46,7 @@ gpui::actions!(reicod, [Quit]);
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Every release gets a name.
-pub const RELEASE_NAME: &str = "Marginalia";
+pub const RELEASE_NAME: &str = "Wayfinder";
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();

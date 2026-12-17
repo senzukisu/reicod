@@ -4,7 +4,7 @@
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each stage of the roadmap
 is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, like 0.3.1.
 
-## [Unreleased]
+## [0.4.0] «Wayfinder» — 2026-12-17
 
 ### Added
 - **Sync through your GitHub account.** Settings travel in a secret gist, so a new
@@ -43,6 +43,11 @@ is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, li
   instead of snapping, the terminal and debugger panels grow open, side panels slide
   in, and popups settle more softly.
 - Settings → About is shorter: no roadmap and no fact cards. The roadmap lives in the README.
+- A cleaner welcome screen, with project search and the git panel among its shortcuts.
+
+### Fixed
+- Menu shortcuts like `Ctrl+K Ctrl+T` are no longer cut off.
+- A Markdown list item written over several indented lines reads as one item.
 
 ## [0.3.1] «Marginalia» — 2026-12-16
 
@@ -173,6 +178,7 @@ The first version: a window, a file tree and an editor.
 - A `.gitignore`-aware file tree you can drive from the keyboard.
 - Dark and light themes.
 
+[0.4.0]: https://github.com/senzukisu/reicod/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/senzukisu/reicod/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/senzukisu/reicod/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/senzukisu/reicod/compare/v0.2.0...v0.2.2
