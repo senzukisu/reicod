@@ -4242,6 +4242,7 @@ name = "reicod-workspace"
 version = "0.3.1"
 dependencies = [
  "ignore",
+ "regex",
 ]
 
 [[package]]

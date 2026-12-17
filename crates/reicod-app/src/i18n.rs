@@ -118,6 +118,70 @@ mod tests {
         assert_eq!(plural(22, ["день", "дня", "дней"]), "дня");
     }
 
+    /// A `t("…", "…")` without a Ukrainian line would quietly show English.
+    #[test]
+    fn every_string_has_ukrainian() {
+        let table: std::collections::HashSet<&str> =
+            crate::i18n_uk::STRINGS.iter().map(|(ru, _)| *ru).collect();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut missing = Vec::new();
+        let mut checked = 0;
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if name.starts_with("i18n") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path)
+                .unwrap()
+                .replace("\r\n", "\n");
+            let mut rest = text.as_str();
+            while let Some(at) = rest.find("t(") {
+                let before = rest[..at].chars().next_back();
+                rest = &rest[at + 2..];
+                if before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+                    continue;
+                }
+                let Some(literal) = first_literal(rest) else {
+                    continue;
+                };
+                checked += 1;
+                if !table.contains(literal.as_str()) {
+                    missing.push(format!("{name}: {literal}"));
+                }
+            }
+        }
+        assert!(checked > 300, "only {checked} strings found");
+        assert!(
+            missing.is_empty(),
+            "no Ukrainian for:\n{}",
+            missing.join("\n")
+        );
+    }
+
+    /// The value of a string literal right at the start (after spaces), with
+    /// `\"` and line continuations resolved the way the compiler does.
+    fn first_literal(text: &str) -> Option<String> {
+        let text = text.trim_start();
+        let mut chars = text.strip_prefix('"')?.chars();
+        let mut out = String::new();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => return Some(out),
+                '\\' => match chars.next()? {
+                    '\n' => {
+                        let rest: String = chars.collect();
+                        chars = String::leak(rest.trim_start().to_owned()).chars();
+                    }
+                    'n' => out.push('\n'),
+                    other => out.push(other),
+                },
+                c => out.push(c),
+            }
+        }
+        None
+    }
+
     #[test]
     fn every_ukrainian_key_is_unique() {
         let mut seen = std::collections::HashSet::new();

@@ -7,6 +7,10 @@ is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, li
 ## [Unreleased]
 
 ### Added
+- **Search the project** (`Ctrl+Shift+F`, or the magnifier in the status bar): every
+  file of the folder at once, notes first and then code, grouped by file. Match case,
+  whole word and regex toggles; it searches as you type and Enter opens the line.
+  Selected text becomes the query.
 - **Ukrainian interface** (`[ui] language = "uk"`, or picked up from the system).
 - **Links from notes into code.** `[[src/parser.rs]]` opens the file, `[[src/parser.rs#parse]]`
   the function or type (`Parser::run` works too), `[[src/parser.rs:120]]` a line. A

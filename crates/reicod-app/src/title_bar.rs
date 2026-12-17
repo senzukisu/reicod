@@ -84,6 +84,10 @@ fn menus() -> Vec<Menu> {
                     t("Найти и заменить", "Find and replace"),
                     Box::new(editor::FindAndReplace),
                 ),
+                Item(
+                    t("Поиск по проекту", "Search the project"),
+                    Box::new(ws::SearchProject),
+                ),
             ],
         },
         Menu {

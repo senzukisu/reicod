@@ -17,6 +17,7 @@ listed [below](#presets); everything else stays the same.
 |---|---|
 | `Ctrl+Shift+P`, `F1` | Command palette |
 | `Ctrl+P` | Open a file by name |
+| `Ctrl+Shift+F` | Search the project: code and notes |
 | `` Ctrl+` `` | Show / hide the terminal |
 | `` Ctrl+Shift+` `` | New terminal |
 | `Ctrl+O` | Open a folder |

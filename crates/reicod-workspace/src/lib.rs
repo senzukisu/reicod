@@ -5,5 +5,6 @@ pub mod fuzzy;
 pub mod git;
 pub mod git_cli;
 pub mod pane_group;
+pub mod project_search;
 
 pub use file_tree::{FileTree, VisibleEntry};

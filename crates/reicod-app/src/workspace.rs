@@ -33,6 +33,7 @@ actions!(
         RefreshFileTree,
         ToggleCommandPalette,
         ToggleFileFinder,
+        SearchProject,
         ToggleTerminal,
         NewTerminal,
         About,
@@ -74,6 +75,10 @@ const MAX_PROJECT_FILES: usize = 50_000;
 pub fn commands() -> Vec<(&'static str, Box<dyn Action>)> {
     vec![
         (t("Открыть файл", "Open file"), Box::new(ToggleFileFinder)),
+        (
+            t("Поиск по проекту", "Search the project"),
+            Box::new(SearchProject),
+        ),
         (t("Открыть папку", "Open folder"), Box::new(OpenFolder)),
         (t("Сохранить", "Save"), Box::new(editor::Save)),
         (
@@ -196,6 +201,12 @@ pub struct Workspace {
     _subscriptions: Vec<Subscription>,
     pane_subscriptions: Vec<(Entity<Pane>, Vec<Subscription>)>,
     modal: Option<Modal>,
+    /// Ctrl+Shift+F, and where the focus goes back to.
+    project_search: Option<(
+        Entity<crate::project_search::ProjectSearch>,
+        Option<FocusHandle>,
+        Subscription,
+    )>,
     git_picker: Option<(Entity<GitPicker>, Option<FocusHandle>, Subscription)>,
     terminal_panel: Entity<TerminalPanel>,
     terminal_open: bool,
@@ -292,6 +303,7 @@ impl Workspace {
             _subscriptions: subscriptions,
             pane_subscriptions: Vec::new(),
             modal: None,
+            project_search: None,
             git_picker: None,
             terminal_panel,
             terminal_open: false,
@@ -1059,8 +1071,8 @@ impl Workspace {
             .child(button(
                 "sb-search",
                 "icons/search.svg",
-                t("Найти файл", "Find a file"),
-                Box::new(ToggleFileFinder),
+                t("Поиск по проекту", "Search the project"),
+                Box::new(SearchProject),
                 false,
             ))
             .child(button(
@@ -1283,6 +1295,83 @@ impl Workspace {
             window,
             cx,
         );
+    }
+
+    /// Ctrl+Shift+F: search every file, starting from the selected text.
+    fn search_project(&mut self, _: &SearchProject, window: &mut Window, cx: &mut Context<Self>) {
+        if self.project_search.is_some() {
+            self.close_project_search(window, cx);
+            return;
+        }
+        let Some(root) = self.file_tree.read(cx).root_path() else {
+            self.message = Some(
+                t(
+                    "Сначала откройте папку (Ctrl+O)",
+                    "Open a folder first (Ctrl+O)",
+                )
+                .into(),
+            );
+            cx.notify();
+            return;
+        };
+        let query = self
+            .active_editor(cx)
+            .map(|e| e.read(cx).state().selected_text())
+            .filter(|s| !s.contains('\n'))
+            .unwrap_or_default();
+        let restore_focus = window.focused(cx);
+        let files = match &self.project {
+            Some((project_root, files)) if *project_root == root => Some(files.clone()),
+            _ => None,
+        };
+        let open = move |this: &mut Self,
+                         files: std::sync::Arc<Vec<String>>,
+                         window: &mut Window,
+                         cx: &mut Context<Self>| {
+            let search = cx.new(|cx| {
+                crate::project_search::ProjectSearch::new(root.clone(), files, &query, cx)
+            });
+            let subscription = cx.subscribe_in(&search, window, |this, _, event, window, cx| {
+                use crate::project_search::ProjectSearchEvent;
+                match event {
+                    ProjectSearchEvent::Open { path, line } => {
+                        let (path, line) = (path.clone(), *line);
+                        this.project_search = None;
+                        this.open_file_at(path, line, window, cx);
+                        cx.notify();
+                    }
+                    ProjectSearchEvent::Dismissed => this.close_project_search(window, cx),
+                }
+            });
+            search.read(cx).focus_handle(cx).focus(window, cx);
+            this.project_search = Some((search, restore_focus.clone(), subscription));
+            cx.notify();
+        };
+        match files {
+            Some(files) => open(self, files, window, cx),
+            None => {
+                // the folder hasn't been listed yet
+                let walk_root = self.file_tree.read(cx).root_path().unwrap_or_default();
+                let files = cx.background_spawn(async move {
+                    reicod_workspace::file_tree::project_files(&walk_root, MAX_PROJECT_FILES)
+                });
+                cx.spawn_in(window, async move |this, cx| {
+                    let files = std::sync::Arc::new(files.await);
+                    let _ = this.update_in(cx, |this, window, cx| open(this, files, window, cx));
+                })
+                .detach();
+            }
+        }
+    }
+
+    fn close_project_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((_, restore, _)) = self.project_search.take() {
+            match restore {
+                Some(focus) => focus.focus(window, cx),
+                None => self.active_pane.read(cx).focus_target(cx).focus(window, cx),
+            }
+            cx.notify();
+        }
     }
 
     fn toggle_file_finder(
@@ -1585,6 +1674,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::switch_branch))
             .on_action(cx.listener(Self::switch_worktree))
             .on_action(cx.listener(Self::toggle_notes_panel))
+            .on_action(cx.listener(Self::search_project))
             .on_action(cx.listener(Self::toggle_preview))
             .on_action(cx.listener(Self::toggle_file_tree))
             .on_action(cx.listener(Self::start_debugging))
@@ -1678,6 +1768,19 @@ impl Render for Workspace {
                     ))
             }))
             .children(crate::whats_new::render_notice(cx))
+            .children(self.project_search.as_ref().map(|(search, _, _)| {
+                div()
+                    .absolute()
+                    .top(px(70.))
+                    .left_0()
+                    .w_full()
+                    .flex()
+                    .justify_center()
+                    .child(crate::anim::appear(
+                        div().child(search.clone()),
+                        "project-search",
+                    ))
+            }))
             .children(self.modal.as_ref().map(|modal| {
                 div()
                     .absolute()

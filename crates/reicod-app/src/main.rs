@@ -19,6 +19,7 @@ mod markdown_preview;
 mod notes_panel;
 mod pane;
 mod picker;
+mod project_search;
 mod settings;
 mod settings_window;
 mod terminal_panel;

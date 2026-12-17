@@ -9,3 +9,4 @@ license.workspace = true
 
 [dependencies]
 ignore.workspace = true
+regex.workspace = true

@@ -167,6 +167,11 @@ fn bind_keys(preset: Preset, cx: &mut App) {
             Box::new(ws::ToggleFileFinder),
             Some(WORKSPACE),
         ),
+        (
+            "secondary-shift-f",
+            Box::new(ws::SearchProject),
+            Some(WORKSPACE),
+        ),
         ("ctrl-`", Box::new(ws::ToggleTerminal), Some(WORKSPACE)),
         ("ctrl-alt-n", Box::new(ws::NewNote), Some(WORKSPACE)),
         ("f5", Box::new(ws::StartDebugging), Some(WORKSPACE)),
