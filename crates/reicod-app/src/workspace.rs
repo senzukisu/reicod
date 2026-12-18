@@ -1594,7 +1594,7 @@ impl Workspace {
     }
 
     /// The site signs in with GitHub on its own and shows whoever is signed in there.
-    /// Puts the open note on the website as a public gist and copies its address.
+    /// Puts the open note on the website as a secret gist and copies its address.
     fn publish_note(&mut self, _: &PublishNote, _: &mut Window, cx: &mut Context<Self>) {
         let Some(editor) = self.active_editor(cx) else {
             return;

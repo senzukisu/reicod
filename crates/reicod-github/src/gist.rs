@@ -1,8 +1,8 @@
 //! Gists and the notes repository: what sync and publishing talk to.
 //!
-//! The website reads public gists whose description has `#reicod`; their
-//! `.md` files are the note. Settings live in a secret gist the site never
-//! lists. Notes shared between computers live in a private repository.
+//! A published note is a secret gist whose description has `#reicod`; its
+//! `.md` files are the note, and the website opens it by its link only.
+//! Settings live in a secret gist described "ReiCod settings". Notes shared between computers live in a private repository.
 
 use std::collections::BTreeMap;
 

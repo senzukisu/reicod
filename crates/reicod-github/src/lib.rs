@@ -284,9 +284,9 @@ mod live {
             "Live test.md".to_owned(),
             "# Live test\n\nSee [[Other]].\n".to_owned(),
         )];
-        let created = gist::create_gist(&token, &description, true, &files).unwrap();
+        let created = gist::create_gist(&token, &description, false, &files).unwrap();
         let result = std::panic::catch_unwind(|| {
-            assert!(created.public);
+            assert!(!created.public);
             let read = gist::get_gist(&token, &created.id).unwrap();
             assert_eq!(
                 read.description.as_deref(),

@@ -191,10 +191,11 @@ Everything goes through your GitHub account; nothing is stored anywhere else.
   It is kept in your private `reicod-notes` repository, created on first use: a commit a
   little after you save, and a pull when you come back to the window. When two computers
   change the same lines, the git panel opens on the conflict.
-- **Publishing.** File → Publish the note on the website makes the open note a public
-  gist with `#reicod` in its description. The website shows it at
-  `senzukisu.github.io/reicod/note.html?g=<id>` and on your profile there; the link is
-  copied. Publishing again updates it. "Take the note off the website" deletes the gist.
+- **Publishing.** File → Publish the note on the website makes the open note a secret
+  gist with `#reicod` in its description. It isn't listed on GitHub or on your profile:
+  only people you give the link to can open it, at
+  `senzukisu.github.io/reicod/note.html?g=<id>`. The link is copied. Publishing again
+  updates it. "Take the note off the website" deletes the gist.
 
 ## Custom languages
 

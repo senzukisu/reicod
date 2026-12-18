@@ -83,8 +83,8 @@ pops stashes and jumps between worktrees.
 
 ### ☁️ Sync through GitHub
 Sign in and your settings follow you to every computer. **My notes** live in your
-private repository and stay the same everywhere. Publish a note and it shows up on the
-ReiCod website, on your profile there.
+private repository and stay the same everywhere. Publish a note to share it: it opens on
+the ReiCod website by its link, and nobody finds it without one.
 
 </td>
 <td valign="top">

@@ -4,6 +4,13 @@
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each stage of the roadmap
 is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, like 0.3.1.
 
+## [Unreleased]
+
+### Changed
+- Published notes are secret gists: not listed on GitHub or on your profile, open only
+  to people who have the link. A note published earlier turns secret the next time you publish
+  it: the old public gist is deleted and the link changes.
+
 ## [0.4.1] «Wayfinder» — 2026-12-18
 
 ### Fixed

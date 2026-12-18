@@ -740,8 +740,8 @@ impl SettingsWindow {
                     div(),
                 )
                 .description(t(
-                    "Файл → «Опубликовать заметку на сайте»: публичный gist, который показывает сайт ReiCod и ваш профиль на нём. Убрать — командой «Убрать заметку с сайта».",
-                    "File → Publish the note on the website: a public gist the ReiCod website shows, on your profile too. Take it down with \"Take the note off the website\".",
+                    "Файл → «Опубликовать заметку на сайте»: секретный gist, который открывается на сайте ReiCod только по ссылке. Ссылка копируется сама. Убрать — командой «Убрать заметку с сайта».",
+                    "File → Publish the note on the website: a secret gist the ReiCod website opens by its link only. The link is copied for you. Take it down with \"Take the note off the website\".",
                 )),
             ],
         }

@@ -1,5 +1,5 @@
 //! Everything that goes through the GitHub account: settings in a secret
-//! gist, published notes as public gists the website shows, and the notes
+//! gist, published notes as secret gists the website opens by link, and the notes
 //! folder in a private repository. The network work runs in the background.
 
 use std::collections::BTreeMap;
@@ -316,8 +316,12 @@ pub fn publish_note(path: PathBuf, text: String, cx: &mut App) -> Task<Result<St
         let key = published_key(&path);
         let name = gist::gist_file_name(&path);
         let description = gist::note_description(&note_title(&path, &text));
+        let mut public_copy = None;
         if let Some(id) = map.get(&key).cloned() {
             match gist::get_gist(&token, &id) {
+                // published by 0.4.1 or earlier as a public gist, which GitHub can't
+                // make secret: a secret copy takes its place below
+                Ok(existing) if existing.public => public_copy = Some(id),
                 Ok(existing) => {
                     // a renamed note: drop the old file
                     let mut files: Vec<(String, Option<String>)> = existing
@@ -335,9 +339,14 @@ pub fn publish_note(path: PathBuf, text: String, cx: &mut App) -> Task<Result<St
             }
         }
         let created =
-            gist::create_gist(&token, &description, true, &[(name, text)]).map_err(|e| e.0)?;
+            gist::create_gist(&token, &description, false, &[(name, text)]).map_err(|e| e.0)?;
         map.insert(key, created.id.clone());
         write_json(&map_path, &map)?;
+        if let Some(old) = public_copy {
+            if let Err(err) = gist::delete_gist(&token, &old) {
+                log::warn!("couldn't delete the public copy {old}: {}", err.0);
+            }
+        }
         Ok(gist::note_url(&created.id))
     })
 }
