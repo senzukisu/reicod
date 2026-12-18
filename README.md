@@ -158,7 +158,7 @@ Go out of the box. Git marks changed lines and shows who wrote the one you're on
 
 ## 📦 Install
 
-**Installer.** Download `ReiCod-Setup-0.4.1.exe` from the
+**Installer.** Download `ReiCod-Setup-0.4.2.exe` from the
 [latest release](https://github.com/senzukisu/reicod/releases/latest) and run it.
 Pick a folder (the default is `%LOCALAPPDATA%\Programs\ReiCod`), and everything stays
 inside it:
@@ -176,7 +176,7 @@ ReiCod\
 To remove ReiCod, use *Settings → Apps* or run `uninstall.exe`. It asks whether to
 keep your settings.
 
-**Portable.** Unzip `ReiCod-0.4.1-portable.zip` anywhere, even onto a USB stick. Settings
+**Portable.** Unzip `ReiCod-0.4.2-portable.zip` anywhere, even onto a USB stick. Settings
 go into the `data` folder next to the program.
 
 > [!NOTE]

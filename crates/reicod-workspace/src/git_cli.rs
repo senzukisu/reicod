@@ -75,6 +75,11 @@ fn command(root: &Path, args: &[&str]) -> Command {
     // a password prompt would wait forever with no terminal to type in;
     // credential helpers with their own window still work
     command.env("GIT_TERMINAL_PROMPT", "0");
+    // Git Credential Manager can wait for a window nobody sees; and a stalled
+    // connection gives up after half a minute instead of hanging the panel
+    command.env("GCM_INTERACTIVE", "never");
+    command.env("GIT_HTTP_LOW_SPEED_LIMIT", "1000");
+    command.env("GIT_HTTP_LOW_SPEED_TIME", "30");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

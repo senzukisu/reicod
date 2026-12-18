@@ -55,7 +55,7 @@ impl ProjectSearch {
     ) -> Self {
         let input = cx.new(|cx| {
             let mut input =
-                TextInput::new(t("Искать в коде и заметках…", "Search code and notes…"), cx);
+                TextInput::translated("Искать в коде и заметках…", "Search code and notes…", cx);
             input.set_text(query, cx);
             input
         });

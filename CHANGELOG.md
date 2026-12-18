@@ -4,12 +4,22 @@
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each stage of the roadmap
 is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, like 0.3.1.
 
-## [Unreleased]
+## [0.4.2] «Wayfinder» — 2026-12-18
 
 ### Changed
 - Published notes are secret gists: not listed on GitHub or on your profile, open only
   to people who have the link. A note published earlier turns secret the next time you publish
   it: the old public gist is deleted and the link changes.
+
+### Fixed
+- Pull, push and fetch in the git panel no longer hang on «Pulling…»: git doesn't wait for a
+  password window it can't show, a stalled connection gives up after 30 seconds, and GitHub
+  repositories use your ReiCod sign-in.
+- Notes sync runs one at a time, so two syncs no longer leave merge commits in the history.
+- Push is highlighted only when there is something to send, and Commit stays quiet with
+  nothing to commit; pressing it says so.
+- Amend refuses a commit that is already pushed instead of preparing a push that would fail.
+- Field placeholders follow a language change without a restart.
 
 ## [0.4.1] «Wayfinder» — 2026-12-18
 
@@ -200,6 +210,7 @@ The first version: a window, a file tree and an editor.
 - A `.gitignore`-aware file tree you can drive from the keyboard.
 - Dark and light themes.
 
+[0.4.2]: https://github.com/senzukisu/reicod/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/senzukisu/reicod/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/senzukisu/reicod/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/senzukisu/reicod/compare/v0.3.0...v0.3.1

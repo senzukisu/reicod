@@ -46,8 +46,8 @@ impl FindBar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let query = cx.new(|cx| TextInput::new(t("Найти", "Find"), cx));
-        let replace = cx.new(|cx| TextInput::new(t("Заменить", "Replace"), cx));
+        let query = cx.new(|cx| TextInput::translated("Найти", "Find", cx));
+        let replace = cx.new(|cx| TextInput::translated("Заменить", "Replace", cx));
         let mut subscriptions =
             vec![
                 cx.subscribe_in(&query, window, |this, _, event, window, cx| match event {

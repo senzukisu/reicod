@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use crate::git_cli::{git, git_with_input, GitError};
+use crate::git_cli::{git, git_env, git_with_input, GitError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -261,20 +261,21 @@ pub fn last_message(root: &Path) -> Option<String> {
         .map(|m| m.trim().to_owned())
 }
 
-pub fn push(root: &Path, set_upstream: bool) -> Result<(), GitError> {
+/// `env` carries credentials, like [`crate::notes_sync::github_env`].
+pub fn push(root: &Path, set_upstream: bool, env: &[(String, String)]) -> Result<(), GitError> {
     if set_upstream {
-        git(root, &["push", "-u", "origin", "HEAD"]).map(drop)
+        git_env(root, &["push", "-u", "origin", "HEAD"], env).map(drop)
     } else {
-        git(root, &["push"]).map(drop)
+        git_env(root, &["push"], env).map(drop)
     }
 }
 
-pub fn pull(root: &Path) -> Result<(), GitError> {
-    git(root, &["pull", "--ff-only"]).map(drop)
+pub fn pull(root: &Path, env: &[(String, String)]) -> Result<(), GitError> {
+    git_env(root, &["pull", "--ff-only"], env).map(drop)
 }
 
-pub fn fetch(root: &Path) -> Result<(), GitError> {
-    git(root, &["fetch", "--prune"]).map(drop)
+pub fn fetch(root: &Path, env: &[(String, String)]) -> Result<(), GitError> {
+    git_env(root, &["fetch", "--prune"], env).map(drop)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -28,6 +28,54 @@ pub enum Outcome {
 
 const BRANCH: &str = "main";
 
+/// Signs git requests to github.com with `token`, for anything that talks to
+/// GitHub on the account's behalf. Other hosts keep their own credentials.
+pub fn github_env(token: &str) -> Vec<(String, String)> {
+    let basic = base64(format!("x-access-token:{token}").as_bytes());
+    vec![
+        ("GIT_CONFIG_COUNT".to_owned(), "1".to_owned()),
+        (
+            "GIT_CONFIG_KEY_0".to_owned(),
+            "http.https://github.com/.extraheader".to_owned(),
+        ),
+        (
+            "GIT_CONFIG_VALUE_0".to_owned(),
+            format!("AUTHORIZATION: basic {basic}"),
+        ),
+    ]
+}
+
+/// One sync at a time per folder, across windows and ReiCod instances: two
+/// at once commit and merge past each other. Removed when dropped.
+struct SyncLock(std::path::PathBuf);
+
+impl SyncLock {
+    fn take(folder: &Path) -> Option<Self> {
+        let path = folder.join(".git").join("reicod-sync.lock");
+        // one left behind by a crash doesn't block forever
+        if let Ok(age) = std::fs::metadata(&path).and_then(|m| m.modified()) {
+            if age
+                .elapsed()
+                .is_ok_and(|a| a > std::time::Duration::from_secs(120))
+            {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .ok()
+            .map(|_| SyncLock(path))
+    }
+}
+
+impl Drop for SyncLock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 fn env(auth: &Auth) -> Vec<(String, String)> {
     let mut env = vec![
         ("GIT_AUTHOR_NAME".to_owned(), auth.name.clone()),
@@ -68,7 +116,12 @@ pub fn sync(folder: &Path, remote: &str, auth: &Auth) -> Result<Outcome, GitErro
     if !folder.join(".git").exists() {
         git(&["init", "-q", "-b", BRANCH])?;
         git(&["remote", "add", "origin", remote])?;
-    } else {
+    }
+    let Some(_lock) = SyncLock::take(folder) else {
+        // another sync of this folder is running; it picks up these changes
+        return Ok(Outcome::UpToDate);
+    };
+    {
         let current = git(&["remote", "get-url", "origin"]).map(|u| u.trim().to_owned());
         match current {
             Ok(url) if url == remote => {}
@@ -205,6 +258,28 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("reicod-notes-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn one_sync_at_a_time() {
+        let folder = dir("lock");
+        fs::create_dir_all(folder.join(".git")).unwrap();
+        let held = SyncLock::take(&folder).expect("first lock");
+        assert!(SyncLock::take(&folder).is_none());
+        drop(held);
+        assert!(SyncLock::take(&folder).is_some());
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn github_env_signs_only_github() {
+        let env = github_env("abc");
+        assert!(env
+            .iter()
+            .any(|(k, v)| k == "GIT_CONFIG_KEY_0" && v == "http.https://github.com/.extraheader"));
+        assert!(env
+            .iter()
+            .any(|(_, v)| v.contains("eC1hY2Nlc3MtdG9rZW46YWJj")));
     }
 
     #[test]

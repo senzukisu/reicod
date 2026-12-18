@@ -26,6 +26,9 @@ pub struct TextInput {
     focus_handle: FocusHandle,
     state: EditorState,
     placeholder: SharedString,
+    /// Russian and English placeholder, looked up again on every frame so it
+    /// follows a language change.
+    translated: Option<(&'static str, &'static str)>,
     selecting: bool,
     scroll_x: Pixels,
     /// Last frame's layout, for clicks and IME.
@@ -38,9 +41,24 @@ impl TextInput {
             focus_handle: cx.focus_handle(),
             state: EditorState::from_text(""),
             placeholder: placeholder.into(),
+            translated: None,
             selecting: false,
             scroll_x: px(0.),
             layout: None,
+        }
+    }
+
+    /// A field whose placeholder is `t(ru, en)` in the current language.
+    pub fn translated(ru: &'static str, en: &'static str, cx: &mut Context<Self>) -> Self {
+        let mut input = Self::new(crate::i18n::t(ru, en), cx);
+        input.translated = Some((ru, en));
+        input
+    }
+
+    fn placeholder(&self) -> SharedString {
+        match self.translated {
+            Some((ru, en)) => crate::i18n::t(ru, en).into(),
+            None => self.placeholder.clone(),
         }
     }
 
@@ -50,6 +68,7 @@ impl TextInput {
 
     pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>) {
         self.placeholder = placeholder.into();
+        self.translated = None;
     }
 
     /// Replaces the text and selects all of it.
@@ -293,7 +312,7 @@ impl Element for InputElement {
                 .map_or(text.len(), |(b, _)| b)
         };
         let (display, runs): (SharedString, Vec<TextRun>) = if text.is_empty() {
-            let placeholder = input.placeholder.clone();
+            let placeholder = input.placeholder();
             let len = placeholder.len();
             (placeholder, vec![run(len, theme.text_muted)])
         } else {

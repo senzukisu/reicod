@@ -59,7 +59,7 @@ pub struct GitPanel {
 
 impl GitPanel {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let message = cx.new(|cx| TextInput::new(t("Сообщение коммита", "Commit message"), cx));
+        let message = cx.new(|cx| TextInput::translated("Сообщение коммита", "Commit message", cx));
         let poll = cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(POLL).await;
             let Ok(visible) = this.update(cx, |this, _| this.visible && this.busy.is_none()) else {
@@ -250,8 +250,22 @@ impl GitPanel {
     }
 
     fn toggle_amend(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.error = None;
+        // changing a commit that is already on the remote would make the next
+        // push fail; that needs a force push, which the panel doesn't do
+        let pushed = self
+            .status()
+            .is_some_and(|s| s.upstream.is_some() && s.ahead_behind.is_some_and(|(a, _)| a == 0));
         if self.amend.take().is_some() {
             self.message.update(cx, |m, cx| m.clear(cx));
+        } else if pushed {
+            self.error = Some(
+                t(
+                    "Последний коммит уже отправлен, его не изменить",
+                    "The last commit is already pushed and can't be changed",
+                )
+                .into(),
+            );
         } else if let Some(root) = &self.root {
             let last = git::last_message(root).unwrap_or_default();
             let first = last.lines().next().unwrap_or("").to_owned();
@@ -264,6 +278,11 @@ impl GitPanel {
 
     fn commit(&mut self, _: &CommitStaged, _: &mut Window, cx: &mut Context<Self>) {
         let Some(status) = self.status() else { return };
+        if status.changes.is_empty() && self.amend.is_none() && status.merging.is_none() {
+            self.error = Some(t("Нечего коммитить", "Nothing to commit").into());
+            cx.notify();
+            return;
+        }
         let text = self.message.read(cx).text().trim().to_owned();
         if text.is_empty() {
             self.error = Some(t("Напишите сообщение коммита", "Write a commit message").into());
@@ -301,27 +320,40 @@ impl GitPanel {
         );
     }
 
+    /// The GitHub sign-in, for pushing and pulling GitHub repositories without
+    /// a password window.
+    fn remote_env(cx: &App) -> Vec<(String, String)> {
+        crate::account::account(cx)
+            .read(cx)
+            .session()
+            .map(|(token, _, _)| reicod_workspace::notes_sync::github_env(&token))
+            .unwrap_or_default()
+    }
+
     fn push(&mut self, cx: &mut Context<Self>) {
         let publish = self.status().is_some_and(|s| s.upstream.is_none());
+        let env = Self::remote_env(cx);
         self.run(
             t("Отправляем…", "Pushing…"),
-            move |root| git::push(root, publish).map_err(|e| e.0),
+            move |root| git::push(root, publish, &env).map_err(|e| e.0),
             cx,
         );
     }
 
     fn pull(&mut self, cx: &mut Context<Self>) {
+        let env = Self::remote_env(cx);
         self.run(
             t("Получаем…", "Pulling…"),
-            |root| git::pull(root).map_err(|e| e.0),
+            move |root| git::pull(root, &env).map_err(|e| e.0),
             cx,
         );
     }
 
     fn fetch(&mut self, cx: &mut Context<Self>) {
+        let env = Self::remote_env(cx);
         self.run(
             t("Проверяем…", "Fetching…"),
-            |root| git::fetch(root).map_err(|e| e.0),
+            move |root| git::fetch(root, &env).map_err(|e| e.0),
             cx,
         );
     }
@@ -954,6 +986,7 @@ impl Render for GitPanel {
             };
             let published = status.upstream.is_some();
             let behind = status.ahead_behind.is_some_and(|(_, b)| b > 0);
+            let ahead = status.ahead_behind.is_some_and(|(a, _)| a > 0);
             div()
                 .px_3()
                 .py_1p5()
@@ -996,7 +1029,11 @@ impl Render for GitPanel {
                         } else {
                             t("Опубликовать", "Publish")
                         },
-                        theme.text_accent,
+                        if ahead || !published {
+                            theme.text_accent
+                        } else {
+                            theme.text_muted
+                        },
                         cx,
                     )
                     .on_click(cx.listener(|this, _, _, cx| this.push(cx))),
@@ -1006,6 +1043,9 @@ impl Render for GitPanel {
         let body: Vec<AnyElement> = match self.tab {
             Tab::Changes => {
                 let nothing_staged = status.staged().next().is_none();
+                // nothing to commit: the button stays, quietly
+                let can_commit =
+                    !status.changes.is_empty() || self.amend.is_some() || status.merging.is_some();
                 let commit_label = match (self.amend.is_some(), nothing_staged) {
                     (true, _) => t("Изменить коммит", "Amend commit"),
                     (false, true) => t("Коммит всех", "Commit all"),
@@ -1073,9 +1113,14 @@ impl Render for GitPanel {
                                     .rounded_md()
                                     .text_sm()
                                     .cursor_pointer()
-                                    .bg(theme.text_accent.opacity(0.18))
-                                    .text_color(theme.text_accent)
-                                    .hover(|el| el.bg(theme.text_accent.opacity(0.28)))
+                                    .when(can_commit, |el| {
+                                        el.bg(theme.text_accent.opacity(0.18))
+                                            .text_color(theme.text_accent)
+                                            .hover(|el| el.bg(theme.text_accent.opacity(0.28)))
+                                    })
+                                    .when(!can_commit, |el| {
+                                        el.bg(theme.element_hover).text_color(theme.text_muted)
+                                    })
                                     .child(commit_label)
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.commit(&CommitStaged, window, cx)

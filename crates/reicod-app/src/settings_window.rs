@@ -169,7 +169,7 @@ impl SettingsWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = cx.new(|cx| TextInput::new(t("Поиск настроек…", "Search settings…"), cx));
+        let search = cx.new(|cx| TextInput::translated("Поиск настроек…", "Search settings…", cx));
         let subscription = cx.subscribe(&search, |this, _, _: &TextInputEvent, cx| {
             this.open_dropdown = None;
             this.content_scroll.set_offset(Default::default());
