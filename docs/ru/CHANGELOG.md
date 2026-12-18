@@ -3,7 +3,7 @@
 Английская версия — [CHANGELOG.md](../../CHANGELOG.md). Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/). Каждый этап плана —
 одна версия: 0.3, 0.4 и так далее. Исправления между этапами получают третью цифру, как 0.3.1.
 
-## [Unreleased]
+## [0.4.1] «Wayfinder» — 2026-12-18
 
 ### Исправлено
 - Кнопка дерева файлов возвращает файлы из git-панели, а открытая папка (и «Мои заметки»)
@@ -216,6 +216,7 @@
 - Строка состояния, вопрос о несохранённых изменениях, Ctrl+O.
 - Тёмная и светлая темы, свой заголовок окна.
 
+[0.4.1]: https://github.com/senzukisu/reicod/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/senzukisu/reicod/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/senzukisu/reicod/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/senzukisu/reicod/compare/v0.2.2...v0.3.0

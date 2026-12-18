@@ -4,7 +4,7 @@
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each stage of the roadmap
 is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, like 0.3.1.
 
-## [Unreleased]
+## [0.4.1] «Wayfinder» — 2026-12-18
 
 ### Fixed
 - The file tree button brings the files back from the git panel, and opening a folder
@@ -193,6 +193,7 @@ The first version: a window, a file tree and an editor.
 - A `.gitignore`-aware file tree you can drive from the keyboard.
 - Dark and light themes.
 
+[0.4.1]: https://github.com/senzukisu/reicod/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/senzukisu/reicod/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/senzukisu/reicod/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/senzukisu/reicod/compare/v0.2.2...v0.3.0
