@@ -81,17 +81,12 @@ tabs and full-screen programs like `vim` and `htop` work.
 conflicts and look through the history. The title bar switches or creates branches,
 pops stashes and jumps between worktrees.
 
-### ☁️ Sync through GitHub
-Sign in and your settings follow you to every computer. **My notes** live in your
-private repository and stay the same everywhere. Publish a note to share it: it opens on
-the ReiCod website by its link, and nobody finds it without one.
-
 </td>
 <td valign="top">
 
-### 🌍 English, Russian and Ukrainian
-The interface in all three, the docs in English and Russian. It follows your system
-language, or you can pick one in Settings → Appearance.
+### 🐞 A real debugger
+Breakpoints, stepping, the call stack and variables over DAP: Python, Rust, C/C++ and
+Go out of the box. Git marks changed lines and shows who wrote the one you're on.
 
 </td>
 </tr>
@@ -105,9 +100,19 @@ Every Markdown file is a note. `[[Links]]` with suggestions as you type, backlin
 </td>
 <td valign="top">
 
-### 🐞 A real debugger
-Breakpoints, stepping, the call stack and variables over DAP: Python, Rust, C/C++ and
-Go out of the box. Git marks changed lines and shows who wrote the one you're on.
+### ☁️ Sync through GitHub
+Sign in and your settings follow you to every computer. **My notes** live in your
+private repository and stay the same everywhere. Publish a note to share it: it opens on
+the ReiCod website by its link, and nobody finds it without one.
+
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+
+### 🌍 English, Russian and Ukrainian
+The interface in all three, the docs in English and Russian. It follows your system
+language, or you can pick one in Settings → Appearance.
 
 </td>
 </tr>
