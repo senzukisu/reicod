@@ -287,6 +287,14 @@ fn register(dir: &Path, size: u64) -> io::Result<()> {
 mod tests {
     use super::*;
 
+    /// The way build.rs does it.
+    fn pack(exe: &[u8]) -> Vec<u8> {
+        use std::io::Write;
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        gz.write_all(exe).unwrap();
+        gz.finish().unwrap()
+    }
+
     #[test]
     fn knows_the_uninstaller_by_name() {
         assert!(is_uninstaller(Path::new(r"C:\Games\ReiCod\uninstall.exe")));
@@ -299,6 +307,7 @@ mod tests {
 
     #[test]
     fn installs_and_removes_into_a_folder() {
+        let packed = pack(b"MZ fake exe");
         let dir = std::env::temp_dir().join(format!("reicod-setup-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let options = Options {
@@ -310,7 +319,7 @@ mod tests {
             explorer: None,
         };
         let steps = std::cell::RefCell::new(Vec::new());
-        let exe = install(&options, b"MZ fake exe", &|f, step| {
+        let exe = install(&options, &packed, &|f, step| {
             steps.borrow_mut().push((f, step))
         })
         .unwrap();
@@ -325,7 +334,8 @@ mod tests {
             "theme = \"light\"",
         )
         .unwrap();
-        install(&options, b"MZ newer", &|_, _| {}).unwrap();
+        install(&options, &pack(b"MZ newer"), &|_, _| {}).unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"MZ newer");
         assert!(dir.join(DATA_DIR).join("settings.toml").is_file());
 
         uninstall(&dir, true, false).unwrap();
@@ -361,12 +371,9 @@ mod tests {
     }
 
     #[test]
-    fn unpacks_what_build_rs_packs() {
-        use std::io::Write;
+    fn unpacks_and_notices_damage() {
         let exe = b"MZ not really a program".repeat(1000);
-        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
-        gz.write_all(&exe).unwrap();
-        let gz = gz.finish().unwrap();
+        let gz = pack(&exe);
         let to = std::env::temp_dir().join(format!("reicod-unpack-{}", std::process::id()));
 
         assert_eq!(unpack(&gz, &to).unwrap(), exe.len() as u64);
