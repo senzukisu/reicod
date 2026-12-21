@@ -25,6 +25,8 @@ pub struct MarkdownPreview {
     /// Parsed blocks and the buffer version they're for.
     blocks: Vec<Block>,
     version: Option<u64>,
+    /// Buffer version and cursor line on screen.
+    shown: Option<(u64, usize)>,
 }
 
 impl MarkdownPreview {
@@ -35,6 +37,7 @@ impl MarkdownPreview {
             _observe: None,
             blocks: Vec::new(),
             version: None,
+            shown: None,
         }
     }
 
@@ -46,6 +49,7 @@ impl MarkdownPreview {
             _observe: None,
             blocks: markdown::blocks(text),
             version: None,
+            shown: None,
         }
     }
 
@@ -54,7 +58,12 @@ impl MarkdownPreview {
         if self.editor.as_ref() == Some(editor) {
             return;
         }
-        self._observe = Some(cx.observe(editor, |_, _, cx| cx.notify()));
+        // the editor redraws for its blinking cursor too, the note needn't
+        self._observe = Some(cx.observe(editor, |this, editor, cx| {
+            if this.shown != Some(place(editor.read(cx))) {
+                cx.notify();
+            }
+        }));
         self.editor = Some(editor.clone());
         self.version = None;
         cx.notify();
@@ -63,7 +72,8 @@ impl MarkdownPreview {
     fn refresh(&mut self, cx: &App) -> Option<usize> {
         let editor = self.editor.as_ref()?.read(cx);
         let buffer = editor.state().buffer();
-        let cursor_line = buffer.char_to_line(editor.state().cursor());
+        let (_, cursor_line) = place(editor);
+        self.shown = Some((buffer.version(), cursor_line));
         if self.version != Some(buffer.version()) {
             self.version = Some(buffer.version());
             self.blocks = if buffer.rope().len_bytes() <= MAX_BYTES {
@@ -74,6 +84,15 @@ impl MarkdownPreview {
         }
         Some(cursor_line)
     }
+}
+
+/// What the preview depends on: the text and the line the cursor is on.
+fn place(editor: &EditorView) -> (u64, usize) {
+    let buffer = editor.state().buffer();
+    (
+        buffer.version(),
+        buffer.char_to_line(editor.state().cursor()),
+    )
 }
 
 impl Render for MarkdownPreview {

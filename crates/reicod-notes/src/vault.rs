@@ -188,19 +188,6 @@ impl Vault {
         }
         tags
     }
-
-    /// Links that point to no note, as (from, target).
-    pub fn unresolved(&self) -> Vec<(PathBuf, String)> {
-        let mut out = Vec::new();
-        for (from, indexed) in &self.notes {
-            for link in &indexed.note.links {
-                if !link.target.is_empty() && self.resolve(&link.target, from).is_none() {
-                    out.push((from.clone(), link.target.clone()));
-                }
-            }
-        }
-        out
-    }
 }
 
 #[cfg(test)]
@@ -267,7 +254,6 @@ mod tests {
 
         vault.update(dir.join("b.md"), "no tags now, but [[c]]");
         assert_eq!(vault.tags()["work"].len(), 1);
-        assert_eq!(vault.unresolved(), [(dir.join("b.md"), "c".to_owned())]);
         assert_eq!(vault.path_for_new("c", &dir.join("b.md")), dir.join("c.md"));
         assert_eq!(
             vault.path_for_new("deep/c", &dir.join("b.md")),

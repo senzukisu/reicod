@@ -284,7 +284,7 @@ impl Workspace {
                         this.reload_from_disk(window, cx);
                         for pane in this.panes.panes() {
                             for item in pane.read(cx).items().to_vec() {
-                                item.update(cx, |editor, cx| editor.load_git_base(cx));
+                                item.update(cx, |editor, cx| editor.git_changed(cx));
                             }
                         }
                         this.update_title_bar(cx);
@@ -293,6 +293,9 @@ impl Workspace {
             }),
             // the branch may change outside of ReiCod, re-read it when the window gets focus
             cx.observe_window_activation(window, |this, window, cx| {
+                let active = window.is_window_active();
+                this.git_panel
+                    .update(cx, |panel, _| panel.set_window_active(active));
                 if window.is_window_active() {
                     this.update_title_bar(cx);
                     if this.git_open {
@@ -310,7 +313,7 @@ impl Workspace {
                     // a commit made elsewhere moves what the git gutter compares with
                     for pane in this.panes.panes() {
                         for item in pane.read(cx).items().to_vec() {
-                            item.update(cx, |editor, cx| editor.load_git_base(cx));
+                            item.update(cx, |editor, cx| editor.git_changed(cx));
                         }
                     }
                 }

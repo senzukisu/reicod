@@ -275,14 +275,6 @@ impl LanguageRegistry {
             .cloned()
     }
 
-    pub fn by_name(&self, name: &str) -> Option<Arc<Language>> {
-        self.languages
-            .iter()
-            .rev()
-            .find(|l| l.name().eq_ignore_ascii_case(name))
-            .cloned()
-    }
-
     pub fn languages(&self) -> impl Iterator<Item = &Arc<Language>> {
         self.languages.iter()
     }

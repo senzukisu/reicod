@@ -107,6 +107,16 @@ impl Buffer {
         Ok(buffer)
     }
 
+    /// The file as it is on disk now. Versions keep counting from this buffer,
+    /// so nothing computed for the old text passes for the new one.
+    pub fn reopen(&self) -> Result<Self, BufferError> {
+        let mut buffer = Self::open(self.path.as_ref().ok_or(BufferError::NoPath)?)?;
+        buffer.version = self.version + 1;
+        buffer.saved_version = buffer.version;
+        buffer.edits_base = buffer.version;
+        Ok(buffer)
+    }
+
     /// Writes to a temp file next to the target and renames it over,
     /// so a crash mid-write can't truncate the original.
     pub fn save(&mut self) -> Result<(), BufferError> {
@@ -145,10 +155,6 @@ impl Buffer {
 
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
-    }
-
-    pub fn set_path(&mut self, path: PathBuf) {
-        self.path = Some(path);
     }
 
     pub fn line_ending(&self) -> LineEnding {
@@ -385,6 +391,24 @@ mod tests {
             }]
         );
         assert_eq!(buffer.edits_since(buffer.version()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn reopening_moves_the_version_on() {
+        let path = std::env::temp_dir().join(format!("reicod-reopen-{}.txt", std::process::id()));
+        fs::write(&path, "one").unwrap();
+        let old = Buffer::open(&path).unwrap();
+        fs::write(&path, "two").unwrap();
+        let mut new = old.reopen().unwrap();
+        fs::remove_file(&path).unwrap();
+
+        assert_eq!(new.text(), "two");
+        assert!(new.version() > old.version());
+        assert!(!new.is_dirty());
+        assert!(new.edits_since(old.version()).is_none());
+        let before = new.version();
+        new.replace(0..0, "x");
+        assert_eq!(new.edits_since(before).unwrap().count(), 1);
     }
 
     #[test]

@@ -136,8 +136,13 @@ mod tests {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut missing = Vec::new();
         let mut checked = 0;
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
+        let mut paths = vec![dir];
+        while let Some(path) = paths.pop() {
+            if path.is_dir() {
+                let entries = std::fs::read_dir(path).unwrap();
+                paths.extend(entries.map(|e| e.unwrap().path()));
+                continue;
+            }
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
             if name.starts_with("i18n") {
                 continue;

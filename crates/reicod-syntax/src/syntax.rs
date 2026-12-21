@@ -1,4 +1,6 @@
+use std::cell::RefCell;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use reicod_editor::{Buffer, TextEdit};
@@ -15,7 +17,15 @@ pub struct Syntax {
     tree: Option<Tree>,
     /// Buffer version the tree was parsed from.
     version: u64,
+    /// Answers since the last edit. A redraw asks for the same ranges (the
+    /// visible lines and the minimap), so only edits and scrolling do the work.
+    cache: RefCell<Vec<Cached>>,
 }
+
+type Cached = (Range<usize>, Rc<[Highlight]>);
+
+/// Two panes' worth of visible lines and minimaps.
+const CACHED_RANGES: usize = 4;
 
 impl Syntax {
     pub fn new(language: Arc<Language>, buffer: &Buffer) -> Result<Self, Arc<LanguageError>> {
@@ -29,6 +39,7 @@ impl Syntax {
             parser,
             tree: None,
             version: buffer.version(),
+            cache: RefCell::default(),
         };
         syntax.reparse(buffer.rope(), None);
         Ok(syntax)
@@ -58,6 +69,7 @@ impl Syntax {
             _ => None,
         };
         self.version = buffer.version();
+        self.cache.get_mut().clear();
         self.reparse(buffer.rope(), old_tree.as_ref());
     }
 
@@ -74,7 +86,20 @@ impl Syntax {
     }
 
     /// Highlights intersecting `bytes`, flat and sorted.
-    pub fn highlights(&self, rope: &Rope, bytes: Range<usize>) -> Vec<Highlight> {
+    pub fn highlights(&self, rope: &Rope, bytes: Range<usize>) -> Rc<[Highlight]> {
+        let mut cache = self.cache.borrow_mut();
+        if let Some((_, spans)) = cache.iter().find(|(range, _)| *range == bytes) {
+            return spans.clone();
+        }
+        let spans: Rc<[Highlight]> = self.query(rope, bytes.clone()).into();
+        if cache.len() == CACHED_RANGES {
+            cache.remove(0);
+        }
+        cache.push((bytes, spans.clone()));
+        spans
+    }
+
+    fn query(&self, rope: &Rope, bytes: Range<usize>) -> Vec<Highlight> {
         let (Some(tree), Ok((query, map))) = (&self.tree, self.language.highlights()) else {
             return Vec::new();
         };
@@ -129,8 +154,8 @@ mod tests {
         let rope = buffer.rope();
         syntax
             .highlights(rope, 0..rope.len_bytes())
-            .into_iter()
-            .map(|h| (rope.byte_slice(h.range).to_string(), h.id.name()))
+            .iter()
+            .map(|h| (rope.byte_slice(h.range.clone()).to_string(), h.id.name()))
             .collect()
     }
 
@@ -162,6 +187,22 @@ mod tests {
         );
         assert_eq!(named(&buffer, &syntax), named(&buffer, &fresh));
         assert!(!syntax.tree().unwrap().root_node().has_error());
+    }
+
+    #[test]
+    fn an_edit_drops_cached_highlights() {
+        let (mut buffer, mut syntax) = rust("fn a() {}\n");
+        let all = 0..buffer.rope().len_bytes();
+        let first = syntax.highlights(buffer.rope(), all.clone());
+        assert!(Rc::ptr_eq(
+            &first,
+            &syntax.highlights(buffer.rope(), all.clone())
+        ));
+
+        // same length, so the same range has to give a new answer
+        buffer.replace(0..2, "//");
+        syntax.sync(&buffer);
+        assert_ne!(first, syntax.highlights(buffer.rope(), all));
     }
 
     #[test]

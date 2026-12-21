@@ -39,6 +39,8 @@ pub struct GitPanel {
     focus_handle: FocusHandle,
     root: Option<PathBuf>,
     visible: bool,
+    /// Polling git behind another window would be work nobody sees.
+    window_active: bool,
     tab: Tab,
     /// `Err` when the folder isn't a repository (or git is missing).
     status: Option<Result<Status, String>>,
@@ -62,17 +64,20 @@ impl GitPanel {
         let message = cx.new(|cx| TextInput::translated("Сообщение коммита", "Commit message", cx));
         let poll = cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(POLL).await;
-            let Ok(visible) = this.update(cx, |this, _| this.visible && this.busy.is_none()) else {
+            let alive = this.update(cx, |this, cx| {
+                if this.visible && this.window_active && this.busy.is_none() {
+                    this.refresh(cx);
+                }
+            });
+            if alive.is_err() {
                 return;
-            };
-            if visible {
-                let _ = this.update(cx, |this, cx| this.refresh(cx));
             }
         });
         Self {
             focus_handle: cx.focus_handle(),
             root: None,
             visible: false,
+            window_active: true,
             tab: Tab::Changes,
             status: None,
             log: Vec::new(),
@@ -102,6 +107,10 @@ impl GitPanel {
         if visible {
             self.refresh(cx);
         }
+    }
+
+    pub fn set_window_active(&mut self, active: bool) {
+        self.window_active = active;
     }
 
     pub fn focus_message(&self, window: &mut Window, cx: &mut App) {
