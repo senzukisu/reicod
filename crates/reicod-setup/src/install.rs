@@ -85,7 +85,14 @@ fn run(command: &mut Command) -> io::Result<()> {
     }
 }
 
-/// Copies the program in. `progress` gets a fraction and what's happening.
+fn unpack(gz: &[u8], to: &Path) -> io::Result<u64> {
+    let mut file = std::fs::File::create(to)?;
+    let size = io::copy(&mut flate2::read::GzDecoder::new(gz), &mut file)?;
+    file.sync_all()?;
+    Ok(size)
+}
+
+/// Unpacks the gzipped program. `progress` gets a fraction and what's happening.
 pub fn install(
     options: &Options,
     payload: &[u8],
@@ -103,8 +110,9 @@ pub fn install(
     progress(0.15, "files");
     let exe = dir.join(APP_EXE);
     let temp = dir.join("reicod.exe.new");
-    std::fs::write(&temp, payload)?;
-    // fails while ReiCod is running: the old exe is locked
+    let size = unpack(payload, &temp).inspect_err(|_| {
+        let _ = std::fs::remove_file(&temp);
+    })?;
     // the old exe is locked while ReiCod runs; when updating, it is closing
     // right now, so give it a few seconds
     let mut tries = if options.wait_for_exit { 40 } else { 1 };
@@ -146,7 +154,7 @@ pub fn install(
 
     if options.register {
         progress(0.85, "registry");
-        register(dir, payload.len())?;
+        register(dir, size)?;
         if let Some(label) = &options.explorer {
             let targets = reicod_explorer::Targets {
                 folders: true,
@@ -243,7 +251,7 @@ fn shortcut(target: &Path, link: &Path) -> io::Result<()> {
     run(hidden("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &script]))
 }
 
-fn register(dir: &Path, size: usize) -> io::Result<()> {
+fn register(dir: &Path, size: u64) -> io::Result<()> {
     let exe = dir.join(APP_EXE).display().to_string();
     let uninstall = format!("\"{}\" --uninstall", dir.join(UNINSTALL_EXE).display());
     let location = dir.display().to_string();
@@ -350,6 +358,22 @@ mod tests {
             explorer: None,
         };
         assert!(install(&options, b"", &|_, _| {}).is_err());
+    }
+
+    #[test]
+    fn unpacks_what_build_rs_packs() {
+        use std::io::Write;
+        let exe = b"MZ not really a program".repeat(1000);
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        gz.write_all(&exe).unwrap();
+        let gz = gz.finish().unwrap();
+        let to = std::env::temp_dir().join(format!("reicod-unpack-{}", std::process::id()));
+
+        assert_eq!(unpack(&gz, &to).unwrap(), exe.len() as u64);
+        assert_eq!(std::fs::read(&to).unwrap(), exe);
+        // a damaged download fails instead of installing half a program
+        assert!(unpack(&gz[..gz.len() / 2], &to).is_err());
+        std::fs::remove_file(to).unwrap();
     }
 
     #[test]

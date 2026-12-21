@@ -55,6 +55,7 @@ toml = "1.2"
 toml_edit = "0.25"
 alacritty_terminal = { version = "0.26.0", default-features = false }
 async-channel = "2.5.0"
+flate2 = "1.1"
 sys-locale = "0.3.2"
 
 tree-sitter = "0.27.3"

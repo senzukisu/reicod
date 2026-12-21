@@ -16,7 +16,8 @@ use gpui::{
 };
 use reicod_ui::{theme, Theme};
 
-const PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/reicod.exe"));
+/// The app itself, gzipped by build.rs.
+const PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/reicod.exe.gz"));
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn ru() -> bool {
@@ -485,7 +486,7 @@ impl Setup {
             .child(div().text_xs().text_color(theme.text_muted).child(format!(
                 "{} {} MB",
                 t("Займёт около", "Takes about"),
-                PAYLOAD.len().div_ceil(1024 * 1024)
+                env!("REICOD_EXE_MB")
             )))
     }
 }

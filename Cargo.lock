@@ -4108,7 +4108,6 @@ dependencies = [
  "serde_json",
  "sys-locale",
  "toml_edit 0.25.21+spec-1.1.0",
- "unicode-segmentation",
  "winresource",
 ]
 
@@ -4175,7 +4174,7 @@ dependencies = [
 name = "reicod-setup"
 version = "0.4.2"
 dependencies = [
- "anyhow",
+ "flate2",
  "gpui",
  "gpui_platform",
  "reicod-explorer",
