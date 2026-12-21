@@ -391,10 +391,13 @@ impl Pane {
     fn render_empty(&self, window: &Window, cx: &App) -> impl IntoElement {
         use crate::workspace as w;
         let theme = theme(cx);
+        // not the focused element's keys: the terminal may have the focus
+        let workspace = gpui::KeyContext::parse(w::KEY_CONTEXT).unwrap_or_default();
         let row = |name: &'static str, what: &'static str, action: Box<dyn Action>| {
             let keys = window
-                .highest_precedence_binding_for_action(action.as_ref())
-                .map(|b| crate::keymap::binding_label(&b));
+                .bindings_for_action_in_context(action.as_ref(), workspace.clone())
+                .last()
+                .map(crate::keymap::binding_label);
             div()
                 .id(name)
                 .w_full()

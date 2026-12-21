@@ -27,6 +27,7 @@ impl SettingsWindow {
                 settings::update(cx, |f| f.set(&["general", "autosave"], value.as_ref()))
             }),
         )
+        .key(&["general", "autosave"])
         .description(t(
             "Сохранять файлы без Ctrl+S. Новые безымянные вкладки не трогаются.",
             "Save files without Ctrl+S. New untitled tabs are left alone.",
@@ -45,6 +46,7 @@ impl SettingsWindow {
                         cx,
                     ),
                 )
+                .key(&["general", "autosave_delay_ms"])
                 .description(t(
                     "Сколько ждать после последней правки.",
                     "How long to wait after the last edit.",
@@ -130,7 +132,7 @@ impl SettingsWindow {
                                 path(&["general", "check_for_updates"]),
                                 cx,
                             ),
-                        )
+                        ).key(&["general", "check_for_updates"])
                         .description(t(
                             "Тихо спросить GitHub о новой версии. Скачивается она только по кнопке.",
                             "Quietly ask GitHub for a new version. It only downloads when you click.",
@@ -150,6 +152,7 @@ impl SettingsWindow {
                    on: bool,
                    key: &'static str| {
             Row::new(title, toggle(id.into(), on, path(&["search", key]), cx))
+                .key(&["search", key])
                 .description(description)
         };
         let on_open = t("Включено сразу при открытии поиска.", "On when Find opens.");
@@ -213,7 +216,7 @@ impl SettingsWindow {
                             path(&["files", "show_ignored"]),
                             cx,
                         ),
-                    )
+                    ).key(&["files", "show_ignored"])
                     .description(t(
                         "То, что скрывает .gitignore: target, node_modules и т. п. В дереве файлов.",
                         "What .gitignore hides: target, node_modules and so on. In the file tree.",
@@ -231,6 +234,7 @@ impl SettingsWindow {
                    on: bool,
                    key: &'static str| {
             Row::new(title, toggle(id.into(), on, path(&["layout", key]), cx))
+                .key(&["layout", key])
                 .description(description)
         };
         let mut status = vec![row(
@@ -341,7 +345,7 @@ impl SettingsWindow {
                                 path(&["git", "branch_button"]),
                                 cx,
                             ),
-                        )
+                        ).key(&["git", "branch_button"])
                         .description(t(
                             "Текущая ветка; по клику — переключить, создать, stash.",
                             "The current branch; click to switch, create or stash.",
@@ -354,7 +358,7 @@ impl SettingsWindow {
                                 path(&["git", "worktree_button"]),
                                 cx,
                             ),
-                        )
+                        ).key(&["git", "worktree_button"])
                         .description(t(
                             "Другие рабочие копии репозитория.",
                             "Other working copies of the repository.",
@@ -367,7 +371,7 @@ impl SettingsWindow {
                     rows: vec![Row::new(
                         t("Изменения у номеров строк", "Git gutter"),
                         toggle("git-gutter".into(), s.git.gutter, path(&["git", "gutter"]), cx),
-                    )
+                    ).key(&["git", "gutter"])
                     .description(t(
                         "Зелёная полоска — новые строки, синяя — изменённые, красная засечка — удалённые. По сравнению с последним коммитом.",
                         "Green: new lines, blue: changed, a red notch: deleted. Compared with the last commit.",
@@ -375,7 +379,7 @@ impl SettingsWindow {
                     Row::new(
                         t("Автор строки", "Inline blame"),
                         toggle("inline-blame".into(), s.git.inline_blame, path(&["git", "inline_blame"]), cx),
-                    )
+                    ).key(&["git", "inline_blame"])
                     .description(t(
                         "В конце строки с курсором: кто и когда её менял и в каком коммите.",
                         "At the end of the cursor line: who changed it, when, and in which commit.",
@@ -426,7 +430,7 @@ impl SettingsWindow {
                             path(&["sync", "settings"]),
                             cx,
                         )),
-                )
+                ).key(&["sync", "settings"])
                 .description(SharedString::from(format!(
                     "{} {status}",
                     t(
@@ -484,6 +488,7 @@ impl SettingsWindow {
                             settings::update(cx, |f| f.set(&["theme"], value.as_ref()))
                         }),
                     )
+                    .key(&["theme"])
                     .description(t(
                         "Оформление интерфейса и редактора.",
                         "Colors of the interface and the editor.",
@@ -503,6 +508,7 @@ impl SettingsWindow {
                             })
                         }),
                     )
+                    .key(&["ui", "language"])
                     .description(t(
                         "Меню, окна и сообщения. Документация есть на обоих языках.",
                         "Menus, windows and messages. The docs come in both languages.",
@@ -515,6 +521,7 @@ impl SettingsWindow {
                             t("Шрифт", "Font"),
                             self.font_dropdown(FontTarget::Ui, &s.ui.font_family, cx),
                         )
+                        .key(&FontTarget::Ui.path())
                         .description(t(
                             "Меню, панели и строка состояния.",
                             "Menus, panels and the status bar.",
@@ -529,7 +536,8 @@ impl SettingsWindow {
                                 &["ui", "font_size"],
                                 cx,
                             ),
-                        ),
+                        )
+                        .key(&["ui", "font_size"]),
                     ],
                 },
             ],
@@ -547,7 +555,7 @@ impl SettingsWindow {
                         Row::new(
                             t("Шрифт", "Font"),
                             self.font_dropdown(FontTarget::Editor, &s.editor.font_family, cx),
-                        )
+                        ).key(&FontTarget::Editor.path())
                         .description(
                             t(
                                 "Лучше моноширинный. По умолчанию встроенный JetBrains Mono.",
@@ -564,7 +572,7 @@ impl SettingsWindow {
                                 &["editor", "font_size"],
                                 cx,
                             ),
-                        ),
+                        ).key(&["editor", "font_size"]),
                         Row::new(
                             t("Межстрочный интервал", "Line height"),
                             float_stepper(
@@ -575,7 +583,7 @@ impl SettingsWindow {
                                 &["editor", "line_height"],
                                 cx,
                             ),
-                        )
+                        ).key(&["editor", "line_height"])
                         .description(t("Во сколько раз строка выше размера шрифта.", "Line height as a multiple of the font size.")),
                     ],
                 },
@@ -590,7 +598,7 @@ impl SettingsWindow {
                                 path(&["editor", "line_numbers"]),
                                 cx,
                             ),
-                        )];
+                        ).key(&["editor", "line_numbers"])];
                         if s.editor.line_numbers {
                             rows.push(
                                 Row::new(
@@ -601,7 +609,7 @@ impl SettingsWindow {
                                         path(&["editor", "relative_line_numbers"]),
                                         cx,
                                     ),
-                                )
+                                ).key(&["editor", "relative_line_numbers"])
                                 .description(t(
                                     "Расстояние от строки с курсором, удобно для прыжков.",
                                     "Distance from the cursor line, handy for jumps.",
@@ -616,7 +624,7 @@ impl SettingsWindow {
                                 path(&["editor", "highlight_current_line"]),
                                 cx,
                             ),
-                        ));
+                        ).key(&["editor", "highlight_current_line"]));
                         rows
                     },
                 },
@@ -644,7 +652,7 @@ impl SettingsWindow {
                                     })
                                 },
                             ),
-                        ),
+                        ).key(&["editor", "cursor_shape"]),
                         Row::new(
                             t("Мигание", "Blink"),
                             toggle(
@@ -653,7 +661,7 @@ impl SettingsWindow {
                                 path(&["editor", "cursor_blink"]),
                                 cx,
                             ),
-                        )
+                        ).key(&["editor", "cursor_blink"])
                         .description(t(
                             "Пока печатаете, курсор не мигает.",
                             "The cursor holds still while you type.",
@@ -671,7 +679,7 @@ impl SettingsWindow {
                             path(&["editor", "scroll_beyond_last_line"]),
                             cx,
                         ),
-                    )
+                    ).key(&["editor", "scroll_beyond_last_line"])
                     .description(t(
                         "Последнюю строку можно поднять к верху окна.",
                         "The last line can scroll up to the top.",
@@ -684,7 +692,7 @@ impl SettingsWindow {
                             path(&["editor", "minimap"]),
                             cx,
                         ),
-                    )
+                    ).key(&["editor", "minimap"])
                     .description(t(
                         "Весь файл в миниатюре справа. Клик переносит к месту.",
                         "The whole file in miniature on the right. Click to jump there.",
@@ -700,7 +708,7 @@ impl SettingsWindow {
                             &["editor", "tab_size"],
                             cx,
                         ),
-                    )
+                    ).key(&["editor", "tab_size"])
                     .description(
                         t(
                             "Сколько пробелов вставляет Tab. Можно задать отдельно для языка.",
@@ -1031,7 +1039,7 @@ impl SettingsWindow {
         let mut general = vec![Row::new(
             t("Показывать в Discord", "Show in Discord"),
             toggle("discord-enabled".into(), on, path(&["discord", "enabled"]), cx),
-        )
+        ).key(&["discord", "enabled"])
         .description(if needs_id {
             t(
                 "Укажите Application ID своего приложения Discord ниже — без него Discord не примет статус.",
@@ -1071,6 +1079,7 @@ impl SettingsWindow {
                     },
                 ),
             )
+            .key(&["discord", "elapsed"])
             .description(t(
                 "«00:42 прошло» под статусом.",
                 "\"00:42 elapsed\" under the status.",
@@ -1201,6 +1210,7 @@ impl SettingsWindow {
                         settings::update(cx, |f| f.set(&["ai", "default_agent"], value.as_ref()))
                     }),
                 )
+                .key(&["ai", "default_agent"])
                 .description(t(
                     "Будет отвечать в панели агента (появится в 0.7).",
                     "Answers in the agent panel (coming in 0.7).",
@@ -1351,6 +1361,8 @@ impl SettingsWindow {
                                 })
                             }),
                         )
+                        .key(&["terminal", "shell"])
+                        .key(&["terminal", "args"])
                         .description(t(
                             "Новые терминалы (Ctrl+`) запускают эту программу.",
                             "New terminals (Ctrl+`) run this program.",
@@ -1377,7 +1389,8 @@ impl SettingsWindow {
                                     })
                                 },
                             ),
-                        ),
+                        )
+                        .key(&["terminal", "working_directory"]),
                     ],
                 },
                 Section {
@@ -1387,6 +1400,7 @@ impl SettingsWindow {
                             t("Шрифт", "Font"),
                             self.font_dropdown(FontTarget::Terminal, &s.terminal.font_family, cx),
                         )
+                        .key(&FontTarget::Terminal.path())
                         .description(t(
                             "По умолчанию как в редакторе.",
                             "Same as the editor by default.",
@@ -1401,7 +1415,8 @@ impl SettingsWindow {
                                 &["terminal", "font_size"],
                                 cx,
                             ),
-                        ),
+                        )
+                        .key(&["terminal", "font_size"]),
                         Row::new(
                             t("Межстрочный интервал", "Line height"),
                             float_stepper(
@@ -1412,7 +1427,8 @@ impl SettingsWindow {
                                 &["terminal", "line_height"],
                                 cx,
                             ),
-                        ),
+                        )
+                        .key(&["terminal", "line_height"]),
                     ],
                 },
                 Section {
@@ -1440,6 +1456,7 @@ impl SettingsWindow {
                                 },
                             ),
                         )
+                        .key(&["terminal", "cursor_shape"])
                         .description(t(
                             "Пока программа вроде vim не попросит другой. Для новых терминалов.",
                             "Until a program like vim asks for another. Applies to new terminals.",
@@ -1456,6 +1473,7 @@ impl SettingsWindow {
                                 cx,
                             ),
                         )
+                        .key(&["terminal", "scrollback"])
                         .description(t(
                             "Сколько строк вывода можно прокрутить назад. Для новых терминалов.",
                             "How many lines you can scroll back. Applies to new terminals.",
@@ -1482,6 +1500,7 @@ impl SettingsWindow {
                 settings::update(cx, |f| f.set(&["ui", "keymap"], value.as_ref()))
             }),
         )
+        .key(&["ui", "keymap"])
         .description(t(
             "Привычные сочетания из VS Code, JetBrains или Sublime Text. Меняются сразу.",
             "Familiar shortcuts from VS Code, JetBrains or Sublime Text. Applied right away.",

@@ -31,6 +31,7 @@ icons![
     "search",
     "settings",
     "terminal",
+    "undo",
 ];
 
 impl AssetSource for Assets {

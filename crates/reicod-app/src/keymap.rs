@@ -8,6 +8,7 @@ use crate::file_tree_panel::{self as tree, KEY_CONTEXT as TREE};
 use crate::find_bar::{self as find, KEY_CONTEXT as FIND, REPLACE_CONTEXT as REPLACE};
 use crate::pane::{self, KEY_CONTEXT as PANE};
 use crate::picker::{self, KEY_CONTEXT as PICKER};
+use crate::settings_window::{self as settings, KEY_CONTEXT as SETTINGS};
 use crate::text_input::KEY_CONTEXT as TEXT_INPUT;
 use crate::workspace::{self as ws, KEY_CONTEXT as WORKSPACE};
 use crate::Quit;
@@ -215,6 +216,14 @@ fn bind_keys(preset: Preset, cx: &mut App) {
             Box::new(editor::FindAndReplace),
             Some(EDITOR),
         ),
+        (
+            "secondary-f",
+            Box::new(settings::FocusSearch),
+            Some(SETTINGS),
+        ),
+        ("escape", Box::new(settings::Back), Some(SETTINGS)),
+        ("up", Box::new(settings::PreviousPage), Some(SETTINGS)),
+        ("down", Box::new(settings::NextPage), Some(SETTINGS)),
         ("secondary-f", Box::new(editor::Find), Some(FIND)),
         ("secondary-h", Box::new(editor::FindAndReplace), Some(FIND)),
         ("enter", Box::new(find::SelectNextMatch), Some(FIND)),

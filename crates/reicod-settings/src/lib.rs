@@ -539,6 +539,32 @@ impl Settings {
     }
 }
 
+/// Tells which settings differ from the defaults.
+pub struct Changes {
+    now: toml::Table,
+    default: toml::Table,
+}
+
+impl Changes {
+    pub fn new(settings: &Settings) -> Self {
+        let table = |s: &Settings| toml::Table::try_from(s).unwrap_or_default();
+        Self {
+            now: table(settings),
+            default: table(&Settings::default()),
+        }
+    }
+
+    pub fn contains(&self, path: &[String]) -> bool {
+        lookup(&self.now, path) != lookup(&self.default, path)
+    }
+}
+
+fn lookup<'a>(table: &'a toml::Table, path: &[String]) -> Option<&'a toml::Value> {
+    let (first, rest) = path.split_first()?;
+    rest.iter()
+        .try_fold(table.get(first)?, |value, key| value.get(key))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyStatus {
     NotNeeded,
@@ -778,6 +804,22 @@ pub fn extensions_dir() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_changed_settings() {
+        let changed = |text: &str, path: &str| {
+            let path: Vec<String> = path.split('.').map(str::to_owned).collect();
+            Changes::new(&Settings::parse(text).unwrap()).contains(&path)
+        };
+        assert!(changed("[editor]\ntab_size = 2", "editor.tab_size"));
+        assert!(!changed("[editor]\ntab_size = 2", "editor.minimap"));
+        // written down, but the same as the default
+        assert!(!changed("[editor]\ntab_size = 4", "editor.tab_size"));
+        assert!(changed("theme = \"light\"", "theme"));
+        // no value by default
+        assert!(changed("[ui]\nlanguage = \"uk\"", "ui.language"));
+        assert!(!changed("", "ui.language"));
+    }
 
     #[test]
     fn empty_and_default_file_give_defaults() {

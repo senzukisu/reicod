@@ -75,22 +75,63 @@ impl SettingsWindow {
         let preview = current.clone().map(SharedString::from);
         let current = current.clone();
 
-        let list = popover(id, &theme, cx).w(px(280.)).h(px(320.)).child(
-            uniform_list(
-                "fonts",
-                self.fonts.len() + 1,
-                cx.processor(move |this, range: Range<usize>, _, cx| {
-                    let theme = reicod_ui::theme(cx).clone();
-                    range
-                        .map(|ix| {
-                            // row 0 resets to the default font
-                            let family = ix.checked_sub(1).map(|i| this.fonts[i].clone());
-                            let selected = family.as_deref() == current.as_deref();
-                            let label = family
-                                .clone()
-                                .unwrap_or_else(|| t("По умолчанию", "Default").into());
-                            option_row(ix.into(), label, selected, &theme).on_click(cx.listener(
-                                move |this, _, _, cx| {
+        // the default comes first, unless the list is being searched
+        let filter = self.font_filter.read(cx).text().trim().to_lowercase();
+        let fonts: Vec<Option<SharedString>> = filter
+            .is_empty()
+            .then_some(None)
+            .into_iter()
+            .chain(
+                self.fonts
+                    .iter()
+                    .filter(|font| font.to_lowercase().contains(&filter))
+                    .cloned()
+                    .map(Some),
+            )
+            .collect();
+        let field = div()
+            .h(px(30.))
+            .mx_1()
+            .mb_1()
+            .px_2()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_2()
+            .border_b_1()
+            .border_color(theme.border)
+            .child(icon("search", 12., theme.text_muted))
+            .child(div().flex_1().h(px(20.)).child(self.font_filter.clone()));
+        let nothing = fonts.is_empty().then(|| {
+            div()
+                .px_4()
+                .py_2()
+                .text_color(theme.text_muted)
+                .child(t("Ничего не найдено", "No matches"))
+        });
+
+        let list = popover(id, &theme, cx)
+            .w(px(280.))
+            .h(px(320.))
+            .child(field)
+            .children(nothing)
+            .child(
+                uniform_list(
+                    "fonts",
+                    fonts.len(),
+                    cx.processor(move |_, range: Range<usize>, _, cx| {
+                        let theme = reicod_ui::theme(cx).clone();
+                        range
+                            .map(|ix| {
+                                let family = fonts[ix].clone();
+                                let selected = family.as_deref() == current.as_deref();
+                                let label = family
+                                    .clone()
+                                    .unwrap_or_else(|| t("По умолчанию", "Default").into());
+                                // every font is shown in itself
+                                let row = option_row(ix.into(), label, selected, &theme)
+                                    .when_some(family.clone(), |el, font| el.font_family(font));
+                                row.on_click(cx.listener(move |this, _, _, cx| {
                                     this.open_dropdown = None;
                                     let path = target.path();
                                     match &family {
@@ -99,15 +140,14 @@ impl SettingsWindow {
                                         }
                                         None => settings::update(cx, |file| file.remove(&path)),
                                     }
-                                },
-                            ))
-                        })
-                        .collect::<Vec<_>>()
-                }),
-            )
-            .flex_1()
-            .track_scroll(&self.fonts_scroll),
-        );
+                                }))
+                            })
+                            .collect::<Vec<_>>()
+                    }),
+                )
+                .flex_1()
+                .track_scroll(&self.fonts_scroll),
+            );
         self.with_popover(id, dropdown_button(id, label, preview, &theme), list, cx)
     }
 
@@ -123,12 +163,15 @@ impl SettingsWindow {
             .flex()
             .flex_col()
             .items_end()
-            .child(button.on_click(cx.listener(move |this, _, _, cx| {
-                this.open_dropdown = if this.open_dropdown == Some(id) {
-                    None
-                } else {
-                    Some(id)
-                };
+            .child(button.on_click(cx.listener(move |this, _, window, cx| {
+                if this.open_dropdown.take().is_none() {
+                    this.open_dropdown = Some(id);
+                    this.font_filter.update(cx, |input, cx| input.clear(cx));
+                    if FONT_DROPDOWNS.contains(&id) {
+                        this.fonts_scroll.scroll_to_item(0, ScrollStrategy::Top);
+                        this.font_filter.focus_handle(cx).focus(window, cx);
+                    }
+                }
                 cx.notify();
             })))
             .when(open, |el| {
@@ -145,7 +188,12 @@ impl SettingsWindow {
     // --- layout ---
 }
 
-pub(super) fn render_section(title: SharedString, rows: Vec<Row>, theme: &Theme) -> AnyElement {
+pub(super) fn render_section(
+    title: impl IntoElement,
+    rows: Vec<Row>,
+    changes: &Changes,
+    theme: &Theme,
+) -> AnyElement {
     let header = div()
         .pb_2()
         .border_b_1()
@@ -156,6 +204,7 @@ pub(super) fn render_section(title: SharedString, rows: Vec<Row>, theme: &Theme)
         .child(title);
     let mut section = div().pt_6().flex().flex_col().child(header);
     for row in rows {
+        let changed = row.is_changed(changes);
         let text = div()
             .flex_1()
             .flex()
@@ -177,10 +226,45 @@ pub(super) fn render_section(title: SharedString, rows: Vec<Row>, theme: &Theme)
                 .border_b_1()
                 .border_color(theme.border)
                 .child(text)
-                .child(div().flex_none().child(row.control)),
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .when(changed, |el| el.child(reset_button(row.keys, theme)))
+                        .child(row.control),
+                ),
         );
     }
     section.into_any_element()
+}
+
+/// Shown next to a changed setting: takes it out of settings.toml.
+fn reset_button(keys: Vec<Vec<String>>, theme: &Theme) -> impl IntoElement {
+    let id = keys.first().map(|key| key.join(".")).unwrap_or_default();
+    div()
+        .id(ElementId::Name(format!("reset-{id}").into()))
+        .size(px(26.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_md()
+        .cursor_pointer()
+        .hover(|el| el.bg(theme.element_hover))
+        .child(icon("undo", 13., theme.text_accent))
+        .tooltip(crate::tooltip::Tooltip::text(
+            t("Вернуть по умолчанию", "Reset to default"),
+            None,
+        ))
+        .on_click(move |_, _, cx| {
+            settings::update(cx, |file| {
+                for key in &keys {
+                    let key: Vec<&str> = key.iter().map(String::as_str).collect();
+                    file.remove(&key);
+                }
+            })
+        })
 }
 
 pub(super) fn kbd_owned(keys: String, theme: &Theme) -> impl IntoElement {
@@ -226,15 +310,6 @@ pub(super) fn available_shells() -> Vec<(String, &'static str)> {
         }
     }
     shells
-}
-
-pub(super) fn kbd(keys: &'static str, theme: &Theme) -> impl IntoElement {
-    div()
-        .px_1()
-        .rounded_sm()
-        .bg(theme.element_selected)
-        .font_family(theme.buffer_font_family.clone())
-        .child(keys)
 }
 
 pub(super) fn button(
