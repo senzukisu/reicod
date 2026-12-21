@@ -1,5 +1,6 @@
 //! File tree sidebar. Emits `OpenFile`; the workspace decides what to do with it.
 
+use crate::assets::icon;
 use crate::i18n::t;
 use std::path::{Path, PathBuf};
 
@@ -38,6 +39,8 @@ pub struct FileTreePanel {
     /// Flattened rows, rebuilt only when the tree changes.
     entries: Vec<VisibleEntry>,
     selected: Option<usize>,
+    /// The file in the active tab.
+    open_file: Option<PathBuf>,
     scroll_handle: UniformListScrollHandle,
 }
 
@@ -48,6 +51,7 @@ impl FileTreePanel {
             tree: None,
             entries: Vec::new(),
             selected: None,
+            open_file: None,
             scroll_handle: UniformListScrollHandle::new(),
         }
     }
@@ -69,6 +73,13 @@ impl FileTreePanel {
 
     pub fn root_path(&self) -> Option<PathBuf> {
         self.tree.as_ref().map(|t| t.root_path().to_path_buf())
+    }
+
+    pub fn set_open_file(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) {
+        if self.open_file != path {
+            self.open_file = path;
+            cx.notify();
+        }
     }
 
     pub fn reveal(&mut self, path: &Path, cx: &mut Context<Self>) {
@@ -176,11 +187,25 @@ impl FileTreePanel {
         let entry = &self.entries[ix];
         let is_selected = self.selected == Some(ix);
 
-        let chevron = match (entry.is_dir, entry.expanded) {
-            (true, true) => "▾",
-            (true, false) => "▸",
-            (false, _) => "",
-        };
+        let is_open = !entry.is_dir && self.open_file.as_ref() == Some(&entry.path);
+        let chevron = entry.is_dir.then(|| {
+            let name = if entry.expanded {
+                "chevron-down"
+            } else {
+                "chevron-right"
+            };
+            icon(name, 12., theme.text_muted)
+        });
+        // a thin line under every parent folder's chevron
+        let guides = (0..entry.depth).map(|level| {
+            div()
+                .absolute()
+                .top_0()
+                .left(px(14. + INDENT * level as f32))
+                .w(px(1.))
+                .h_full()
+                .bg(theme.border)
+        });
 
         div()
             .id(ix)
@@ -191,28 +216,26 @@ impl FileTreePanel {
             .gap_1()
             .pl(px(8. + INDENT * entry.depth as f32))
             .pr_2()
-            .rounded_sm()
-            .text_color(if entry.is_dir {
+            .relative()
+            .rounded_md()
+            .children(guides)
+            .text_color(if is_open {
+                theme.text_accent
+            } else if entry.is_dir {
                 theme.text
             } else {
                 theme.text_muted
             })
             .when(is_selected, |row| {
                 row.bg(theme.element_selected)
-                    .text_color(theme.text)
+                    .when(!is_open, |row| row.text_color(theme.text))
                     .when(focused, |row| {
                         row.border_1().border_color(theme.text_accent.opacity(0.5))
                     })
             })
             .hover(|row| row.bg(theme.element_hover))
             .cursor_pointer()
-            .child(
-                div()
-                    .w(px(12.))
-                    .flex_none()
-                    .text_color(theme.text_muted)
-                    .child(chevron),
-            )
+            .child(div().w(px(12.)).flex_none().children(chevron))
             .child(
                 div()
                     .overflow_hidden()

@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use gpui::{AssetSource, SharedString};
+use gpui::{AssetSource, SharedString, Styled};
 
 pub struct Assets;
 
@@ -16,14 +16,21 @@ macro_rules! icons {
 
 icons![
     "bug",
+    "check",
+    "chevron-down",
+    "chevron-right",
+    "close",
     "eye",
+    "file",
+    "folder",
     "git",
     "list",
     "panel-left",
     "panel-right",
     "refresh",
     "search",
-    "terminal"
+    "settings",
+    "terminal",
 ];
 
 impl AssetSource for Assets {
@@ -41,6 +48,17 @@ impl AssetSource for Assets {
             .map(|(name, _)| (*name).into())
             .collect())
     }
+}
+
+/// A monochrome icon by name, tinted with `color`.
+pub fn icon(name: &str, size: f32, color: gpui::Hsla) -> gpui::Svg {
+    let path = format!("icons/{name}.svg");
+    debug_assert!(ICONS.iter().any(|(p, _)| *p == path), "no {path}");
+    gpui::svg()
+        .path(path)
+        .size(gpui::px(size))
+        .flex_none()
+        .text_color(color)
 }
 
 #[cfg(test)]

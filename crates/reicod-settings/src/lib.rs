@@ -129,6 +129,8 @@ pub struct LayoutSettings {
     pub language: bool,
     pub project_button: bool,
     pub account_button: bool,
+    /// Snow on the start screen around New Year.
+    pub snow: bool,
 }
 
 /// `[git]`
@@ -177,6 +179,7 @@ impl Default for LayoutSettings {
             language: true,
             project_button: true,
             account_button: true,
+            snow: true,
         }
     }
 }
@@ -682,6 +685,7 @@ pub const DEFAULT_FILE: &str = r#"# Настройки ReiCod. Меняются 
 # language = true
 # project_button = true
 # account_button = true
+# snow = true                 # on the start screen around New Year
 
 [git]
 # branch_button = true

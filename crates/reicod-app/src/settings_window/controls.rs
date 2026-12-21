@@ -150,8 +150,8 @@ pub(super) fn render_section(title: SharedString, rows: Vec<Row>, theme: &Theme)
         .pb_2()
         .border_b_1()
         .border_color(theme.border)
-        .font_family(theme.buffer_font_family.clone())
-        .text_sm()
+        .text_xs()
+        .font_weight(gpui::FontWeight::SEMIBOLD)
         .text_color(theme.text_muted)
         .child(title);
     let mut section = div().pt_6().flex().flex_col().child(header);
@@ -164,7 +164,7 @@ pub(super) fn render_section(title: SharedString, rows: Vec<Row>, theme: &Theme)
             .min_w_0()
             .child(row.title)
             .when_some(row.description, |el, d| {
-                el.child(div().text_sm().text_color(theme.text_muted).child(d))
+                el.child(div().text_xs().text_color(theme.text_muted).child(d))
             });
         section = section.child(
             div()
@@ -181,15 +181,6 @@ pub(super) fn render_section(title: SharedString, rows: Vec<Row>, theme: &Theme)
         );
     }
     section.into_any_element()
-}
-
-pub(super) fn chevron(expanded: bool, icon_font: bool) -> &'static str {
-    match (icon_font, expanded) {
-        (true, true) => "\u{E70D}",
-        (true, false) => "\u{E76C}",
-        (false, true) => "⌄",
-        (false, false) => "›",
-    }
 }
 
 pub(super) fn kbd_owned(keys: String, theme: &Theme) -> impl IntoElement {
@@ -277,9 +268,9 @@ pub(super) fn dropdown_button(
         text = text.font_family(font);
     }
     button(id, "", theme)
-        .gap_3()
+        .gap_2()
         .child(text)
-        .child(div().text_xs().text_color(theme.text_muted).child("⌃⌄"))
+        .child(crate::assets::icon("chevron-down", 12., theme.text_muted))
 }
 
 pub(super) fn popover(

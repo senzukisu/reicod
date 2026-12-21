@@ -23,6 +23,7 @@ mod picker;
 mod project_search;
 mod settings;
 mod settings_window;
+mod snow;
 mod sync;
 mod terminal_panel;
 mod terminal_view;

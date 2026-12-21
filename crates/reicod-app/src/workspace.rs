@@ -1038,7 +1038,10 @@ impl Workspace {
         info
     }
 
-    fn update_window_title(&self, window: &mut Window, cx: &App) {
+    fn update_window_title(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self.active_editor(cx).and_then(|e| e.read(cx).path());
+        self.file_tree
+            .update(cx, |tree, cx| tree.set_open_file(open, cx));
         let mut parts = Vec::new();
         if let Some(editor) = self.active_editor(cx) {
             let editor = editor.read(cx);
@@ -1305,8 +1308,29 @@ impl Workspace {
             .border_color(theme.border)
             .text_color(theme.text_muted)
             .text_xs()
-            .child(div().flex().items_center().gap_3().child(start).child(left))
-            .child(div().flex().items_center().gap_3().child(right).child(end))
+            .gap_3()
+            // a long path gives way to the cursor position, not the other way round
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(start)
+                    .child(left),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(right)
+                    .child(end),
+            )
     }
 
     fn show_modal(
@@ -1907,22 +1931,13 @@ impl Workspace {
     fn render_member(&self, member: &Member<Entity<Pane>>, cx: &App) -> AnyElement {
         let theme = theme(cx);
         match member {
-            Member::Pane(pane) => {
-                let active = *pane == self.active_pane && self.panes.panes().len() > 1;
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h_0()
-                    .size_full()
-                    .border_t_2()
-                    .border_color(if active {
-                        theme.text_accent
-                    } else {
-                        gpui::transparent_black()
-                    })
-                    .child(pane.clone())
-                    .into_any_element()
-            }
+            Member::Pane(pane) => div()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .size_full()
+                .child(pane.clone())
+                .into_any_element(),
             Member::Split { axis, members } => {
                 let mut row = div().flex_1().min_w_0().min_h_0().size_full().flex();
                 if *axis == SplitAxis::Vertical {
@@ -1954,6 +1969,11 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::discord::update(self.discord_info(cx), cx);
         let theme = theme(cx).clone();
+        // which of the split panes gets the accent on its tab
+        for pane in self.panes.panes() {
+            let current = pane == self.active_pane;
+            pane.update(cx, |pane, _| pane.set_current(current));
+        }
         let editor_area = self.render_member(self.panes.root(), cx);
 
         div()

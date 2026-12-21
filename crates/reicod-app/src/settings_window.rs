@@ -28,6 +28,7 @@ use crate::VERSION;
 mod controls;
 mod pages;
 
+use crate::assets::icon;
 use controls::*;
 
 struct OpenSettingsWindow(WindowHandle<SettingsWindow>);
@@ -343,7 +344,6 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = theme(cx).clone();
-        let icons = title_bar::icon_font(cx);
         let search = div()
             .h(px(32.))
             .mb_2()
@@ -355,13 +355,7 @@ impl SettingsWindow {
             .border_1()
             .border_color(theme.border)
             .bg(theme.background)
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(theme.text_muted)
-                    .when(!icons.is_empty(), |el| el.font_family(icons))
-                    .child(if icons.is_empty() { "⌕" } else { "\u{E721}" }),
-            )
+            .child(icon("search", 13., theme.text_muted))
             .child(self.search.clone());
 
         let mut nav = div()
@@ -395,13 +389,15 @@ impl SettingsWindow {
                     })
                     .when(selected, |el| el.bg(theme.element_selected))
                     .hover(|el| el.bg(theme.element_hover))
-                    .child(
-                        div()
-                            .w(px(12.))
-                            .text_size(px(9.))
-                            .when(!icons.is_empty(), |el| el.font_family(icons))
-                            .child(chevron(expanded, !icons.is_empty())),
-                    )
+                    .child(icon(
+                        if expanded {
+                            "chevron-down"
+                        } else {
+                            "chevron-right"
+                        },
+                        12.,
+                        theme.text_muted,
+                    ))
                     .child(page.title)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         // clicking the open page folds it, any other page opens

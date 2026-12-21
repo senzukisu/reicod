@@ -1,12 +1,14 @@
 //! A pane: a row of tabs and the active editor. Splits are made of panes.
 
+use crate::assets::icon;
 use crate::i18n::t;
+use crate::snow::Snow;
 use std::collections::HashMap;
 use std::path::Path;
 
 use gpui::{
-    actions, div, prelude::*, px, App, Context, Entity, EntityId, EventEmitter, FocusHandle,
-    Focusable, PromptLevel, SharedString, Subscription, Task, Window,
+    actions, div, prelude::*, px, Action, App, Context, Entity, EntityId, EventEmitter,
+    FocusHandle, Focusable, PromptLevel, SharedString, Subscription, Task, Window,
 };
 use reicod_ui::theme;
 use reicod_workspace::pane_group::SplitAxis;
@@ -40,6 +42,10 @@ pub struct Pane {
     focus_handle: FocusHandle,
     items: Vec<Entity<EditorView>>,
     active: usize,
+    /// The pane that opened files go to.
+    current: bool,
+    /// Falls while no file is open, in season.
+    snow: Option<Entity<Snow>>,
     item_subscriptions: HashMap<EntityId, Vec<Subscription>>,
     _focus_subscription: Subscription,
 }
@@ -81,6 +87,8 @@ impl Pane {
             focus_handle,
             items: Vec::new(),
             active: 0,
+            current: true,
+            snow: None,
             item_subscriptions: HashMap::new(),
             _focus_subscription: focus_subscription,
         }
@@ -253,6 +261,10 @@ impl Pane {
         }
     }
 
+    pub fn set_current(&mut self, current: bool) {
+        self.current = current;
+    }
+
     fn render_tab(
         &self,
         ix: usize,
@@ -281,8 +293,9 @@ impl Pane {
             .id(("tab", item.entity_id()))
             .group(group.clone())
             .h_full()
+            .relative()
             .pl_3()
-            .pr_1()
+            .pr_1p5()
             .flex()
             .items_center()
             .gap_1()
@@ -297,6 +310,22 @@ impl Pane {
                 theme.panel_background
             })
             .when(!active, |el| el.hover(|el| el.bg(theme.element_hover)))
+            // the active tab is part of the editor below it
+            .when(active, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .w_full()
+                        .h(px(2.))
+                        .bg(if self.current {
+                            theme.text_accent
+                        } else {
+                            theme.border
+                        }),
+                )
+            })
             .child(title.clone())
             .child(
                 div()
@@ -316,13 +345,15 @@ impl Pane {
                             .absolute()
                             .when(!dirty, |el| el.hidden())
                             .group_hover(group.clone(), |s| s.invisible())
-                            .child("●"),
+                            .size(px(8.))
+                            .rounded_full()
+                            .bg(theme.text_accent),
                     )
                     .child(
                         div()
                             .when(dirty || !active, |el| el.invisible())
                             .group_hover(group.clone(), |s| s.visible())
-                            .child("✕"),
+                            .child(icon("close", 12., theme.text_muted)),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
@@ -356,29 +387,29 @@ impl Pane {
             }))
     }
 
-    fn render_empty(&self, cx: &App) -> impl IntoElement {
+    /// What to do first, with the keys of the current preset.
+    fn render_empty(&self, window: &Window, cx: &App) -> impl IntoElement {
+        use crate::workspace as w;
         let theme = theme(cx);
-        // one fixed-width column, so every row lines up whatever its label
-        let hint = |keys: &'static str, what: &'static str| {
+        let row = |name: &'static str, what: &'static str, action: Box<dyn Action>| {
+            let keys = window
+                .highest_precedence_binding_for_action(action.as_ref())
+                .map(|b| crate::keymap::binding_label(&b));
             div()
-                .w(px(380.))
-                .h(px(28.))
+                .id(name)
+                .w_full()
+                .h(px(32.))
+                .px_3()
                 .flex()
                 .items_center()
-                .gap_4()
-                .child(div().w(px(170.)).flex().justify_end().gap_1().children(
-                    keys.split(' ').map(|k| {
-                        div()
-                            .px_1p5()
-                            .rounded_sm()
-                            .border_1()
-                            .border_color(theme.border)
-                            .text_xs()
-                            .text_color(theme.text_muted)
-                            .child(k)
-                    }),
-                ))
-                .child(div().text_color(theme.text).child(what))
+                .gap_3()
+                .rounded_md()
+                .cursor_pointer()
+                .hover(|el| el.bg(theme.element_hover))
+                .child(icon(name, 15., theme.text_muted))
+                .child(div().flex_1().text_color(theme.text).child(what))
+                .children(keys.map(|keys| div().text_xs().text_color(theme.text_muted).child(keys)))
+                .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
         };
         div()
             .size_full()
@@ -386,25 +417,63 @@ impl Pane {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap_0p5()
+            .relative()
             .bg(theme.editor_background)
+            .children(
+                self.snow
+                    .clone()
+                    .map(|snow| div().absolute().inset_0().child(snow)),
+            )
+            .child(div().text_2xl().text_color(theme.text).child("ReiCod"))
             .child(
                 div()
-                    .mb_4()
-                    .text_2xl()
+                    .mt_1()
+                    .mb_5()
                     .text_color(theme.text_muted)
-                    .child("ReiCod"),
+                    .child(t("Код и заметки о нём", "Your code and the notes about it")),
             )
-            .child(hint("Ctrl+P", t("Открыть файл", "Open file")))
-            .child(hint("Ctrl+Shift+P", t("Все команды", "All commands")))
-            .child(hint("Ctrl+O", t("Открыть папку", "Open folder")))
-            .child(hint(
-                "Ctrl+Shift+F",
-                t("Поиск по проекту", "Search the project"),
-            ))
-            .child(hint("Ctrl+Shift+G", t("Git-панель", "Git panel")))
-            .child(hint("Ctrl+`", t("Терминал", "Terminal")))
-            .child(hint("Ctrl+,", t("Настройки", "Settings")))
+            .child(
+                div()
+                    .w(px(340.))
+                    .max_w_full()
+                    .flex()
+                    .flex_col()
+                    .child(row(
+                        "folder",
+                        t("Открыть папку", "Open folder"),
+                        Box::new(w::OpenFolder),
+                    ))
+                    .child(row(
+                        "file",
+                        t("Открыть файл", "Open file"),
+                        Box::new(w::ToggleFileFinder),
+                    ))
+                    .child(row(
+                        "search",
+                        t("Поиск по проекту", "Search the project"),
+                        Box::new(w::SearchProject),
+                    ))
+                    .child(row(
+                        "git",
+                        t("Git-панель", "Git panel"),
+                        Box::new(w::ToggleGitPanel),
+                    ))
+                    .child(row(
+                        "terminal",
+                        t("Терминал", "Terminal"),
+                        Box::new(w::ToggleTerminal),
+                    ))
+                    .child(row(
+                        "list",
+                        t("Все команды", "All commands"),
+                        Box::new(w::ToggleCommandPalette),
+                    ))
+                    .child(row(
+                        "settings",
+                        t("Настройки", "Settings"),
+                        Box::new(w::OpenSettings),
+                    )),
+            )
     }
 }
 
@@ -453,7 +522,7 @@ impl Focusable for Pane {
 }
 
 impl Render for Pane {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx).clone();
         let tabs: Vec<_> = self
             .items
@@ -462,6 +531,14 @@ impl Render for Pane {
             .enumerate()
             .map(|(ix, item)| self.render_tab(ix, item, cx).into_any_element())
             .collect();
+
+        if self.items.is_empty() && Snow::wanted(cx) {
+            if self.snow.is_none() {
+                self.snow = Some(cx.new(|cx| Snow::new(window, cx)));
+            }
+        } else {
+            self.snow = None;
+        }
 
         let content = match self.active_item() {
             Some(item) => div()
@@ -472,7 +549,7 @@ impl Render for Pane {
             None => div()
                 .flex_1()
                 .min_h_0()
-                .child(self.render_empty(cx))
+                .child(self.render_empty(window, cx))
                 .into_any_element(),
         };
 

@@ -157,11 +157,16 @@ fn bind_keys(preset: Preset, cx: &mut App) {
             Some(WORKSPACE),
         ),
         (
+            // menus show the last binding, so F1 comes first
+            "f1",
+            Box::new(ws::ToggleCommandPalette),
+            Some(WORKSPACE),
+        ),
+        (
             "secondary-shift-p",
             Box::new(ws::ToggleCommandPalette),
             Some(WORKSPACE),
         ),
-        ("f1", Box::new(ws::ToggleCommandPalette), Some(WORKSPACE)),
         (
             "secondary-p",
             Box::new(ws::ToggleFileFinder),

@@ -150,7 +150,7 @@ impl Render for TerminalPanel {
                             .rounded_sm()
                             .text_xs()
                             .hover(|el| el.bg(theme.element_selected))
-                            .child("✕")
+                            .child(crate::assets::icon("close", 12., theme.text_muted))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.close(close_view.clone(), window, cx);

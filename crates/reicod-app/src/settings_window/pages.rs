@@ -308,6 +308,19 @@ impl SettingsWindow {
                     title: t("Строка состояния", "Status bar").into(),
                     rows: status,
                 },
+                Section {
+                    title: t("Стартовый экран", "Start screen").into(),
+                    rows: vec![row(
+                        "start-snow",
+                        t("Снег под Новый год", "Snow around New Year"),
+                        t(
+                            "С 15 декабря по 10 января, пока не открыт ни один файл.",
+                            "December 15 to January 10, while no file is open.",
+                        ),
+                        l.snow,
+                        "snow",
+                    )],
+                },
             ],
         }
     }

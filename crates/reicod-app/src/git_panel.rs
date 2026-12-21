@@ -11,6 +11,7 @@ use gpui::{
 use reicod_ui::theme;
 use reicod_workspace::git_status::{self as git, Change, Commit, Kind, Status};
 
+use crate::assets::icon;
 use crate::i18n::t;
 use crate::text_input::TextInput;
 
@@ -885,7 +886,7 @@ impl Focusable for GitPanel {
 }
 
 impl Render for GitPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx).clone();
         let panel = div()
             .key_context(KEY_CONTEXT)
@@ -915,7 +916,7 @@ impl Render for GitPanel {
             Some(Ok(status)) => status.clone(),
         };
 
-        let tab = |id: &'static str, label: String, which: Tab, cx: &mut Context<Self>| {
+        let tab = |id: &'static str, label: &'static str, which: Tab, cx: &mut Context<Self>| {
             let on = self.tab == which;
             div()
                 .id(id)
@@ -935,11 +936,6 @@ impl Render for GitPanel {
                 }))
         };
         let count = status.changes.len();
-        let changes_label = if count > 0 {
-            format!("{} {count}", t("Изменения", "Changes"))
-        } else {
-            t("Изменения", "Changes").to_owned()
-        };
         let header = div()
             .px_2()
             .h(px(36.))
@@ -949,10 +945,31 @@ impl Render for GitPanel {
             .gap_1()
             .border_b_1()
             .border_color(theme.border)
-            .child(tab("git-tab-changes", changes_label, Tab::Changes, cx))
+            .child(
+                tab(
+                    "git-tab-changes",
+                    t("Изменения", "Changes"),
+                    Tab::Changes,
+                    cx,
+                )
+                .flex()
+                .items_center()
+                .gap_1p5()
+                .when(count > 0, |el| {
+                    el.child(
+                        div()
+                            .px_1p5()
+                            .rounded_full()
+                            .text_xs()
+                            .text_color(theme.text_accent)
+                            .bg(theme.text_accent.opacity(0.15))
+                            .child(count.to_string()),
+                    )
+                }),
+            )
             .child(tab(
                 "git-tab-history",
-                t("История", "History").into(),
+                t("История", "History"),
                 Tab::History,
                 cx,
             ))
@@ -1061,6 +1078,7 @@ impl Render for GitPanel {
                     (false, false) => t("Коммит", "Commit"),
                 };
                 let amend_on = self.amend.is_some();
+                let writing = self.message.focus_handle(cx).is_focused(window);
                 let mut out = vec![div()
                     .p_2()
                     .flex()
@@ -1074,7 +1092,11 @@ impl Render for GitPanel {
                             .py_1p5()
                             .rounded_md()
                             .border_1()
-                            .border_color(theme.border)
+                            .border_color(if writing {
+                                theme.text_accent
+                            } else {
+                                theme.border
+                            })
                             .bg(theme.editor_background)
                             .child(self.message.clone()),
                     )
@@ -1098,7 +1120,10 @@ impl Render for GitPanel {
                                     })
                                     .child(
                                         div()
-                                            .size(px(12.))
+                                            .size(px(14.))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
                                             .rounded_sm()
                                             .border_1()
                                             .border_color(if amend_on {
@@ -1106,7 +1131,13 @@ impl Render for GitPanel {
                                             } else {
                                                 theme.text_muted
                                             })
-                                            .when(amend_on, |el| el.bg(theme.text_accent)),
+                                            .when(amend_on, |el| {
+                                                el.bg(theme.text_accent).child(icon(
+                                                    "check",
+                                                    10.,
+                                                    theme.editor_background,
+                                                ))
+                                            }),
                                     )
                                     .child(t("Изменить последний", "Amend last"))
                                     .on_click(cx.listener(|this, _, window, cx| {
@@ -1123,9 +1154,9 @@ impl Render for GitPanel {
                                     .text_sm()
                                     .cursor_pointer()
                                     .when(can_commit, |el| {
-                                        el.bg(theme.text_accent.opacity(0.18))
-                                            .text_color(theme.text_accent)
-                                            .hover(|el| el.bg(theme.text_accent.opacity(0.28)))
+                                        el.bg(theme.text_accent)
+                                            .text_color(theme.editor_background)
+                                            .hover(|el| el.bg(theme.text_accent.opacity(0.85)))
                                     })
                                     .when(!can_commit, |el| {
                                         el.bg(theme.element_hover).text_color(theme.text_muted)
