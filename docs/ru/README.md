@@ -161,10 +161,12 @@ SQL и других. Нужен ещё один — положите папку 
 <td align="center"><b>Аккаунт GitHub.</b> Заметки и настройки синхронизируются между компьютерами.</td>
 </tr>
 <tr>
-<td colspan="2"><img src="../../assets/promo/shortcuts.png" alt="Пресеты клавиш"></td>
+<td><img src="../../assets/promo/start.png" alt="Стартовый экран"></td>
+<td><img src="../../assets/promo/settings.png" alt="Настройки"></td>
 </tr>
 <tr>
-<td colspan="2" align="center"><b>Пресеты клавиш.</b> Переключили — клавиши сменились сразу.</td>
+<td align="center"><b>Стартовый экран.</b> Что делать дальше и какими клавишами. До 10 января идёт снег.</td>
+<td align="center"><b>Настройки.</b> Найти любую по паре слов, вернуть как было одним нажатием.</td>
 </tr>
 </table>
 

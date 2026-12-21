@@ -161,10 +161,12 @@ language, or you can pick one in Settings → Appearance.
 <td align="center"><b>GitHub account.</b> Notes and settings sync between computers.</td>
 </tr>
 <tr>
-<td colspan="2"><img src="assets/promo/shortcuts.png" alt="Keymap presets"></td>
+<td><img src="assets/promo/start.png" alt="Start screen"></td>
+<td><img src="assets/promo/settings.png" alt="Settings"></td>
 </tr>
 <tr>
-<td colspan="2" align="center"><b>Keymap presets.</b> Switch, and the keys change right away.</td>
+<td align="center"><b>Start screen.</b> What to do next, with its keys. It snows until January 10.</td>
+<td align="center"><b>Settings.</b> Find any by a couple of words, undo a change with a click.</td>
 </tr>
 </table>
 

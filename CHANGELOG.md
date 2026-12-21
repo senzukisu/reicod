@@ -4,6 +4,35 @@
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each stage of the roadmap
 is one version: 0.3, 0.4 and so on. A fix between stages gets a third number, like 0.3.1.
 
+## [0.4.3] «Wayfinder» — 2026-12-21
+
+### Added
+- Settings: **Changed** shows only what differs from the defaults, and an arrow next to a
+  changed setting puts the default back.
+- Settings search takes several words in any order and finds keys like `editor.minimap`.
+- The font lists can be searched, and every font is shown in itself.
+- Keys for the settings window: `↑` `↓` for pages, `Ctrl+F` for the search, `Esc` to clear
+  it and then close the window.
+- The start screen lists what to do next, with your own shortcuts, and every line can be
+  clicked.
+- A little snow on the start screen from December 15 to January 10. It can be turned off in
+  Settings → Window & Layout.
+
+### Changed
+- A tidier look: sharp icons instead of symbols from fonts, indent guides and the open file
+  marked in the tree, an accent line on the active tab, a clearer git panel.
+- The settings window opens on the page you left.
+- Less work while drawing: highlights and the minimap are kept until the text changes, and
+  the comparison with the last commit moved to the background.
+- The installer is compressed, so it's much smaller to download.
+- The architecture docs are rewritten.
+
+### Fixed
+- Clicking a section in the settings list scrolls to it.
+- Starting ReiCod without a network no longer signs you out of GitHub.
+- Discord texts typed right before closing the settings are saved.
+- Highlighting no longer goes stale when a file is reloaded from disk.
+
 ## [0.4.2] «Wayfinder» — 2026-12-18
 
 ### Changed
@@ -210,6 +239,7 @@ The first version: a window, a file tree and an editor.
 - A `.gitignore`-aware file tree you can drive from the keyboard.
 - Dark and light themes.
 
+[0.4.3]: https://github.com/senzukisu/reicod/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/senzukisu/reicod/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/senzukisu/reicod/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/senzukisu/reicod/compare/v0.3.1...v0.4.0
