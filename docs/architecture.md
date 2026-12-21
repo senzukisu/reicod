@@ -2,115 +2,121 @@
 
 [Русская версия](ru/architecture.md)
 
-Anything that can be checked without a window lives in crates that don't depend on
-GPUI, and it has tests. The UI only turns events into calls to that core and draws
-the result. A side benefit: GPUI is still pre-1.0, so if its API breaks, only
-`reicod-app` needs rewriting.
+The rule is simple: anything that can be checked without a window lives in a crate that
+doesn't know about GPUI, and has tests. The app turns events into calls to that core and
+draws the result. GPUI is still before 1.0, so when its API changes, only the app, the
+theme and the installer have to follow.
 
 ```text
 reicod-app ──► reicod-ui ──► gpui
      │
      ├──► reicod-editor      ropey, unicode-segmentation
      ├──► reicod-syntax      tree-sitter (+ reicod-editor)
-     ├──► reicod-settings    toml, toml_edit
-     ├──► reicod-terminal    alacritty_terminal
+     ├──► reicod-notes
      ├──► reicod-workspace   ignore, git
-     └──► reicod-github      ureq
+     ├──► reicod-terminal    alacritty_terminal
+     ├──► reicod-dap
+     ├──► reicod-github      ureq
+     ├──► reicod-settings    toml, toml_edit
+     ├──► reicod-discord
+     └──► reicod-explorer
 
-reicod-setup ──► reicod-ui   (the installer, embeds reicod.exe)
+reicod-setup ──► reicod-ui, reicod-explorer   (the installer, carries reicod.exe)
 ```
 
 | Crate | What's inside |
 |---|---|
-| `reicod-editor` | `Buffer`, `Selection`, `History`, `EditorState`, search, line commands |
-| `reicod-syntax` | language registry, parsing and highlighting |
+| `reicod-editor` | the text buffer, selection, undo, search, the line diff for git marks |
+| `reicod-syntax` | the language registry, parsing, highlighting |
+| `reicod-notes` | `[[links]]`, tags, backlinks, links into code, Markdown for the preview |
+| `reicod-workspace` | the file tree, split layout, fuzzy and project search, everything git |
+| `reicod-terminal` | a shell in a PTY, the screen, colors, key encoding |
+| `reicod-dap` | the debugger protocol, adapters, `.reicod/debug.toml` |
+| `reicod-github` | sign-in, gists, releases, deciding which side of a sync is newer |
 | `reicod-settings` | the `settings.toml` model, edits that keep comments, the data folder |
-| `reicod-terminal` | a shell in a PTY, the terminal screen, colors, key encoding |
-| `reicod-workspace` | file tree, split layout, fuzzy search, branches/stashes/worktrees |
-| `reicod-github` | device-flow sign-in, the user and avatar API |
+| `reicod-discord` | the Discord status and its templates |
+| `reicod-explorer` | *Open with ReiCod* in the Explorer menu |
 | `reicod-ui` | the theme |
-| `reicod-app` | window, tabs, editor, palette, terminal, settings, keys, i18n |
-| `reicod-setup` | installer and uninstaller |
+| `reicod-app` | windows, panels, the editor view, keys, translations |
+| `reicod-setup` | the installer and uninstaller |
 
-## Editor
+## Where to look in the app
 
-**Buffer.** A `ropey::Rope`, so inserting in the middle of a big file is O(log n).
-Internally the text always uses `\n`. CRLF and BOM are remembered on open and written
-back on save. Saving goes through a temp file and a rename, so a crash mid-write can't
-truncate the file.
+| To change | Open |
+|---|---|
+| How code is drawn, the minimap, scrollbars | `editor_view/element.rs` |
+| What the editor does on a key or a click | `editor_view.rs` |
+| Shortcuts and presets | `keymap.rs` |
+| A page of the settings | `settings_window/pages.rs` |
+| Tabs and the start screen | `pane.rs` |
+| The window as a whole, menus and panels | `workspace.rs`, `title_bar.rs` |
+| Ukrainian strings | `i18n_uk.rs` |
 
-**Positions** are `char` indices. GPUI lays out lines in UTF-8 bytes and the system input
-works in UTF-16, so conversions happen only at those edges.
+## The editor
 
-**The cursor** moves by grapheme, so it never lands inside `é` or an emoji.
+**The buffer** is a `ropey::Rope`, so typing in the middle of a big file is cheap, and so
+is a copy for a background thread. Inside, a line always ends in `\n`; CRLF and BOM are
+remembered on open and written back on save. Saving writes a temporary file and renames
+it, so a crash halfway can't cut your file short.
 
-**Undo** stores edits, not snapshots. Consecutive typing is merged into one step; space,
-Enter, paste and cursor moves start a new one. An IME composition is one step.
+**Positions** are counted in `char`s. GPUI lays lines out in UTF-8 bytes and the system
+types in UTF-16, so conversions happen only at those edges. The cursor moves by grapheme
+and never stops inside `é` or an emoji.
 
-## UI
+**Undo** keeps edits, not copies of the text. Typing in a row is one step; a space, Enter,
+a paste or a cursor move starts the next one.
 
-`EditorView` is an entity holding the editor state and scroll position. Each frame,
-`EditorElement` lays out only the visible lines and keeps that layout to map clicks to
-text positions and to place the IME candidate window.
+**Text input** goes through `EntityInputHandler`, not key events, so every layout, IME and
+the emoji panel just work. Command keys are actions tied to a context (`Editor`,
+`FileTree`, `Settings`), which is why `↑` can mean different things in each.
 
-Text comes through `EntityInputHandler`, not key events, so any layout, IME and the
-emoji panel work without special cases. Command keys are actions bound to contexts
-(`Editor`, `FileTree`, `Workspace`, …), which is why `↑` means different things in the
-tree and the editor. The keymap is rebuilt when the preset changes.
+## What keeps it fast
 
-The title bar menus dispatch the same actions as the shortcuts and read their labels
-from the keymap, so the two can't drift apart. The labels come from the binding as
-written; GPUI's own display maps keys through the current layout, which on a Russian
-layout turned `Ctrl+,` into `ctrl-shift-.`.
+- Only visible lines are laid out.
+- The buffer logs recent edits, and tree-sitter parses again only what they touched.
+- Highlights of the lines on screen are kept until the text changes, so scrolling and a
+  blinking cursor don't ask for them again. The minimap keeps its lines the same way.
+- The diff against the last commit is computed in the background.
+- The git panel looks for changes only while the window is active.
+- The Markdown preview redraws when the text or the cursor line changes, not every frame.
 
-**Tabs and splits.** A `Pane` is a row of tabs. The layout is a tree of rows and columns,
-`PaneGroup<T>` in `reicod-workspace`. It knows nothing about GPUI, so splitting and
-collapsing are unit-tested.
+## Notes
 
-**Search.** A `SearchQuery` compiles to one regex (plain text is escaped). Matches are
-recomputed only when the query or the buffer version changes. *Replace all* is one
-undo step.
-
-**Language.** `t("рус", "eng")` picks a string by the current interface language. That
-language is a global flag set from `[ui] language` or the system locale.
+`Vault` indexes a folder of Markdown files: who links where, which tags there are. A link
+into code stores a file and a name, `[[src/main.rs#run]]`. The name is looked up when you
+follow the link, so it holds when the lines around it move.
 
 ## Git and GitHub
 
-The title bar reads the branch straight from `.git/HEAD`, with no process spawned.
-Branches, stashes and worktrees go through the `git` CLI (`git_cli.rs`), run off the UI
-thread and without a console window. Tests build throwaway repositories.
+The title bar reads the branch from `.git/HEAD` without starting a process. Everything
+else runs the `git` program in the background, with no console window and no password
+prompt to hang on. Tests make throwaway repositories.
 
-Signing in uses the OAuth device flow, or the GitHub CLI token if there's no client ID.
-The token is stored with `cx.write_credentials`, which is the Windows Credential
-Manager on Windows.
+Signing in uses GitHub's device flow, and the token is kept in the Windows Credential
+Manager. It's forgotten when you sign out or when GitHub rejects it; being offline
+doesn't sign you out. What gets synced, and where, is in [settings.md](settings.md#sync).
 
-## Terminal
+## Terminal and debugger
 
-`reicod-terminal` owns an `alacritty_terminal::Term`, which handles VT parsing and
-scrollback, plus its I/O thread with the PTY (ConPTY on Windows). It hands out a
-`Snapshot` of visible cells with resolved colors and takes bytes back. Key encoding and
-the 256-color table live there too and are tested. One test runs a real process.
+`reicod-terminal` runs the shell in a PTY (ConPTY on Windows) with `alacritty_terminal`
+as the screen. The app gets a `Snapshot` of cells with colors already worked out, and
+sends bytes back.
 
-## Highlighting
+`reicod-dap` speaks the Debug Adapter Protocol, the one VS Code and Zed use, so adding a
+language mostly means knowing how to start its adapter.
 
-The buffer keeps a log of recent edits in bytes and points. `Syntax` uses it for
-`tree.edit` plus an incremental reparse; if the log was trimmed, it reparses from
-scratch. Highlights are queried for visible lines only, and overlapping captures are
-flattened: an inner node wins over an outer one.
+## Settings and languages
 
-## Settings
+`settings.toml` is read again when the window gets focus or when you save the file in
+ReiCod. The theme, languages and keys are then rebuilt. A file with a mistake changes
+nothing. The data lives in a `data` folder next to the program if there is one.
 
-`SettingsStore` is a global with the current `Settings`. The file is re-read when the
-window gets focus and when `settings.toml` is saved inside ReiCod. After a load the
-theme, the language registry, the interface language and the keymap are rebuilt.
+Interface strings are written in place, `t("рус", "eng")`, and Ukrainian is looked up by
+the Russian text. A test goes through the sources and fails if a translation is missing.
 
-`config_dir()` prefers a `data` folder next to the executable. That's how the installer
-and the portable zip keep everything in one place.
+## The installer
 
-## Installer
-
-`reicod-setup` is a small GPUI app with `reicod.exe` embedded at build time. It copies
-the program into the chosen folder, creates `data\`, copies itself there as
-`uninstall.exe`, makes shortcuts through the Windows Script Host and writes an
-uninstall entry under `HKCU`. No admin rights are needed. The install and uninstall
-steps are plain functions with tests that use a temp folder.
+`reicod-setup` is a small GPUI app with a compressed `reicod.exe` inside. It unpacks the
+program, creates `data\`, leaves itself there as `uninstall.exe`, makes shortcuts and an
+uninstall entry under `HKCU`, so it needs no admin rights. Installing and removing are
+plain functions, tested on a temporary folder.

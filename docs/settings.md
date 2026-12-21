@@ -2,9 +2,18 @@
 
 [Русская версия](ru/settings.md)
 
-Most things can be changed in the settings window (`Ctrl+,`). Everything it does
-ends up in `settings.toml`, and **Edit in settings.toml** opens that file in ReiCod.
-Changes apply as soon as the file is saved, and comments in it are kept.
+Open the settings with `Ctrl+,`. Everything the window does ends up in `settings.toml`,
+and you can edit that file by hand just as well: **Edit in settings.toml** at the bottom
+left opens it. Changes apply as soon as the file is saved, and your comments stay.
+
+## Finding things
+
+- **Search** looks at names, descriptions and keys. Words go in any order: `size font`
+  finds every font size, `editor.minimap` finds the minimap.
+- **Changed** shows only what differs from the defaults. The arrow next to a changed
+  setting puts the default back.
+- `↑` and `↓` in the search field go through the pages, `Ctrl+F` returns to it, `Esc`
+  clears the search and then closes the window.
 
 ## Where the file lives
 
@@ -65,6 +74,7 @@ encoding = true
 language = true
 project_button = true
 account_button = true
+snow = true                 # on the start screen, December 15 to January 10
 
 [git]
 branch_button = true

@@ -100,6 +100,14 @@ listed [below](#presets); everything else stays the same.
 | `Enter` | Run / open / switch |
 | `Esc` | Close |
 
+## Settings window
+
+| Keys | Action |
+|---|---|
+| `Ctrl+F` | Go to the search field |
+| `↑` / `↓` in the search field | Previous / next page |
+| `Esc` | Clear the search, then close the window |
+
 ## File tree
 
 | Keys | Action |

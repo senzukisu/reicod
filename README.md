@@ -32,11 +32,11 @@ growing into an Obsidian-style notes app that understands your code.
 ## ✨ Why ReiCod
 
 Your code lives in an editor, and the thinking behind it ends up in Notion, Obsidian
-or a `notes.txt` nobody opens. ReiCod puts both in one window and is building the
-links between them. Notes will point at functions and survive refactors. Each branch
-gets its own note, and TODOs from the code become tasks.
+or a `notes.txt` nobody opens. ReiCod keeps both in one window and links them: a note
+can point at a function, and the link still finds it after the code around it changes.
+Notes for branches and tasks from TODOs come next.
 
-The editor comes first, though, and here's what already works:
+What's already here:
 
 <table>
 <tr>
@@ -44,8 +44,8 @@ The editor comes first, though, and here's what already works:
 
 ### ⚡ Fast by default
 Native Rust on [GPUI](https://gpui.rs), the GPU UI framework behind Zed. It opens
-instantly and stays smooth on big files: a rope buffer, incremental parsing, and
-only the visible lines get drawn.
+instantly and stays smooth on big files: only the visible lines get drawn, and only
+what you changed gets parsed again.
 
 </td>
 <td width="50%" valign="top">
@@ -94,8 +94,8 @@ Go out of the box. Git marks changed lines and shows who wrote the one you're on
 <td valign="top">
 
 ### 📝 Notes that link up
-Every Markdown file is a note. `[[Links]]` with suggestions as you type, backlinks,
-`#tags` and a live preview next to the text.
+Every Markdown file is a note. `[[Links]]` to notes and to code, with suggestions as
+you type, backlinks, `#tags` and a live preview next to the text.
 
 </td>
 <td valign="top">
@@ -108,9 +108,16 @@ the ReiCod website by its link, and nobody finds it without one.
 </td>
 </tr>
 <tr>
-<td colspan="2" valign="top">
+<td valign="top">
 
-### 🌍 English, Russian and Ukrainian
+### 🎛 Settings you can find
+One search for everything, by words or by the name of the key. See what you've changed
+and put any of it back with a click. It's all one `settings.toml` underneath.
+
+</td>
+<td valign="top">
+
+### 🌍 English, Russian, Ukrainian
 The interface in all three, the docs in English and Russian. It follows your system
 language, or you can pick one in Settings → Appearance.
 
@@ -163,7 +170,7 @@ language, or you can pick one in Settings → Appearance.
 
 ## 📦 Install
 
-**Installer.** Download `ReiCod-Setup-0.4.2.exe` from the
+**Installer.** Download `ReiCod-Setup-0.4.3.exe` from the
 [latest release](https://github.com/senzukisu/reicod/releases/latest) and run it.
 Pick a folder (the default is `%LOCALAPPDATA%\Programs\ReiCod`), and everything stays
 inside it:
@@ -172,7 +179,7 @@ inside it:
 ReiCod\
 ├─ reicod.exe
 ├─ uninstall.exe
-└─ data\          ← settings, languages, themes
+└─ data\          ← settings and your languages
 ```
 
 **Updates come by themselves.** ReiCod checks for a new release at startup. Click
@@ -181,12 +188,12 @@ ReiCod\
 To remove ReiCod, use *Settings → Apps* or run `uninstall.exe`. It asks whether to
 keep your settings.
 
-**Portable.** Unzip `ReiCod-0.4.2-portable.zip` anywhere, even onto a USB stick. Settings
+**Portable.** Unzip `ReiCod-0.4.3-portable.zip` anywhere, even onto a USB stick. Settings
 go into the `data` folder next to the program.
 
 > [!NOTE]
-> Windows 10 and 11 only for now. The code is cross-platform, and macOS and Linux
-> builds will follow once notes land.
+> Windows 10 and 11 only for now. The code is cross-platform; macOS and Linux builds
+> are planned for 1.0.
 
 > [!TIP]
 > Windows SmartScreen may warn about a new, unsigned app. Click **More info → Run anyway**.
