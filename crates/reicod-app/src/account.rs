@@ -256,8 +256,9 @@ impl Account {
                     cx.notify();
                 }
                 Err(err) => {
-                    // a stale saved token: forget it
-                    if !save {
+                    // forget a saved token only when GitHub refused it: without
+                    // a network it's still good for the next start
+                    if !save && err.is_rejected() {
                         cx.delete_credentials(CREDENTIALS_URL).detach();
                     }
                     this.fail(err.0, cx);

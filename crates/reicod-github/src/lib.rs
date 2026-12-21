@@ -24,6 +24,15 @@ const USER_AGENT: &str = concat!("ReiCod/", env!("CARGO_PKG_VERSION"));
 #[derive(Debug)]
 pub struct Error(pub String);
 
+const REJECTED: &str = "token was rejected (401)";
+
+impl Error {
+    /// GitHub doesn't accept the token any more, as opposed to being offline.
+    pub fn is_rejected(&self) -> bool {
+        self.0 == REJECTED
+    }
+}
+
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
@@ -35,7 +44,7 @@ impl std::error::Error for Error {}
 impl From<ureq::Error> for Error {
     fn from(err: ureq::Error) -> Self {
         Error(match err {
-            ureq::Error::StatusCode(401) => "token was rejected (401)".into(),
+            ureq::Error::StatusCode(401) => REJECTED.into(),
             ureq::Error::StatusCode(code) => format!("GitHub answered {code}"),
             other => other.to_string(),
         })
@@ -212,6 +221,13 @@ pub fn gh_cli_token() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_401_means_a_dead_token() {
+        assert!(Error::from(ureq::Error::StatusCode(401)).is_rejected());
+        assert!(!Error::from(ureq::Error::StatusCode(503)).is_rejected());
+        assert!(!Error::from(ureq::Error::HostNotFound).is_rejected());
+    }
 
     #[test]
     fn device_code_answer() {
